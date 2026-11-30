@@ -216,6 +216,10 @@ const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerH
 const clock = new THREE.Clock();
 const train = new THREE.Group();
 scene.add(train);
+const coachWheelGroups = [];
+const coachCount = 3;
+const coachSpacing = 7.7;
+const firstCoachX = -12.1;
 
 function makeCarpetTexture() {
   const size = 256;
@@ -273,7 +277,7 @@ const materials = {
     side: THREE.DoubleSide,
   }),
   red: new THREE.MeshStandardMaterial({
-    color: '#70283d',
+    color: '#8a2938',
     emissive: '#20070e',
     emissiveIntensity: 0.12,
     roughness: 0.4,
@@ -672,7 +676,7 @@ function buildLocomotive() {
     rods.push(rod);
   }
 
-  // Coal tender and a passenger carriage.
+  // Coal tender and a three-coach passenger train.
   box(body, [3.4, 1.45, 2.3], materials.engine, [-6.25, 1.85, 0]);
   box(body, [3.42, 0.18, 2.34], materials.engineDark, [-6.25, 2.62, 0]);
   const coal = new THREE.Group();
@@ -686,7 +690,18 @@ function buildLocomotive() {
     coal.add(lump);
   }
   body.add(coal);
-  buildCarriage(body, -12.1);
+  const firstCoach = buildCarriage(body, firstCoachX);
+  firstCoach.traverse((child) => {
+    if (child.name === 'coach-wheel') coachWheelGroups.push(child);
+  });
+  for (let index = 1; index < coachCount; index += 1) {
+    const coach = firstCoach.clone(true);
+    coach.position.x = firstCoachX - index * coachSpacing;
+    body.add(coach);
+    coach.traverse((child) => {
+      if (child.name === 'coach-wheel') coachWheelGroups.push(child);
+    });
+  }
 
   return { body, wheels, rods };
 }
@@ -873,11 +888,46 @@ function buildCarriage(parent, x) {
     box(carriage, [0.045, 0.045, 0.88], materials.brass, [-3.13, y, 0]);
   }
   addTrainBadge(carriage, [-3.12, 2.35, 0], [0.44, 0.28], 'G.L.');
+  box(carriage, [6.65, 0.2, 2.12], materials.engineDark, [0, 0.76, 0]);
+  for (const z of [-1.12, 1.12]) {
+    box(carriage, [6.55, 0.1, 0.08], materials.brass, [0, 0.79, z]);
+  }
   for (const wx of [-2.4, 2.4]) {
     for (const z of [-1.22, 1.22]) {
-      cylinder(carriage, 0.64, 0.64, 0.17, materials.wheel, [wx, 0.72, z], [Math.PI / 2, 0, 0], 20);
+      const wheel = new THREE.Group();
+      wheel.name = 'coach-wheel';
+      wheel.position.set(wx, 0.72, z);
+      carriage.add(wheel);
+      cylinder(wheel, 0.64, 0.64, 0.17, materials.wheel, [0, 0, 0], [Math.PI / 2, 0, 0], 20);
+      cylinder(
+        wheel,
+        0.16,
+        0.16,
+        0.12,
+        materials.brass,
+        [0, 0, Math.sign(z) * 0.12],
+        [Math.PI / 2, 0, 0],
+        16,
+      );
+      for (let spoke = 0; spoke < 8; spoke += 1) {
+        const angle = (spoke / 8) * Math.PI * 2;
+        box(
+          wheel,
+          [0.06, 0.48, 0.045],
+          materials.brass,
+          [
+            Math.sin(angle) * 0.27,
+            Math.cos(angle) * 0.27,
+            Math.sign(z) * 0.105,
+          ],
+          [0, 0, -angle],
+        );
+      }
     }
   }
+  cylinder(carriage, 0.12, 0.12, 0.72, materials.engineDark, [-3.55, 0.76, 0], [0, 0, Math.PI / 2], 12);
+  cylinder(carriage, 0.12, 0.12, 0.72, materials.engineDark, [3.55, 0.76, 0], [0, 0, Math.PI / 2], 12);
+  return carriage;
 }
 
 const { body: trainBody, wheels, rods } = buildLocomotive();
@@ -1257,8 +1307,8 @@ function makeSmokeTexture() {
   canvasTexture.height = size;
   const context = canvasTexture.getContext('2d');
   const gradient = context.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
-  gradient.addColorStop(0, 'rgba(255,244,226,0.82)');
-  gradient.addColorStop(0.34, 'rgba(220,207,194,0.55)');
+  gradient.addColorStop(0, 'rgba(255,244,226,0.96)');
+  gradient.addColorStop(0.34, 'rgba(220,207,194,0.72)');
   gradient.addColorStop(1, 'rgba(170,157,150,0)');
   context.fillStyle = gradient;
   context.fillRect(0, 0, size, size);
@@ -1275,7 +1325,7 @@ const smokeMaterial = new THREE.SpriteMaterial({
   depthWrite: false,
   opacity: 0,
 });
-const smokeCount = 46;
+const smokeCount = 72;
 const smokeSprites = [];
 for (let i = 0; i < smokeCount; i += 1) {
   const sprite = new THREE.Sprite(smokeMaterial.clone());
@@ -1608,7 +1658,7 @@ function emitSmoke() {
   particle.age = 0;
   particle.sprite.visible = true;
   particle.sprite.position.set(2.55, 3.95, 0);
-  particle.sprite.scale.setScalar(1.1 + Math.random() * 0.5);
+  particle.sprite.scale.setScalar(1.7 + Math.random() * 0.7);
   particle.offset = Math.random() * 0.7;
 }
 
@@ -1621,18 +1671,18 @@ function updateSmoke(dt) {
   for (const particle of smokeSprites) {
     if (!particle.sprite.visible) continue;
     particle.age += dt;
-    const life = particle.age / 4.8;
+    const life = particle.age / 5.5;
     if (life >= 1) {
       particle.sprite.visible = false;
       continue;
     }
-    particle.sprite.position.x = 2.55 + particle.offset + life * (0.6 + speed * 0.025);
-    particle.sprite.position.y = 3.95 + life * 4.4;
+    particle.sprite.position.x = 2.55 + particle.offset - life * (1.6 + speed * 0.05);
+    particle.sprite.position.y = 3.95 + life * 5.2;
     particle.sprite.position.z = Math.sin(particle.age * 1.8 + particle.offset) * 0.48;
-    const size = 0.9 + life * 4.7;
+    const size = 1.2 + life * 6;
     particle.sprite.scale.set(size, size * 0.86, 1);
-    particle.sprite.material.opacity = Math.sin(Math.PI * life) * 0.58;
-    particle.sprite.material.color.set(life < 0.4 ? '#fff1df' : '#9d8a82');
+    particle.sprite.material.opacity = Math.sin(Math.PI * life) * 0.84;
+    particle.sprite.material.color.set(life < 0.4 ? '#fff5e8' : '#cbbeb5');
   }
 }
 
@@ -1654,9 +1704,15 @@ function updateCamera(dt) {
     position = new THREE.Vector3(-10.1, 2.35, 0.15);
     target.set(-13.7, 1.7, -1.25);
   } else {
-    const distance = Math.max(22, 12 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
-    position = new THREE.Vector3(-4.3, 5.4, distance);
-    target.set(-5.4, 1.9, 0);
+    const lastCoachRearX = firstCoachX - (coachCount - 1) * coachSpacing - 3.45;
+    const trainCenterX = (4.3 + lastCoachRearX) / 2;
+    const halfWidth = (4.3 - lastCoachRearX) / 2 + 4.5;
+    const distance = Math.max(
+      22,
+      halfWidth / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect),
+    );
+    position = new THREE.Vector3(trainCenterX + 8.5, 12.8, distance);
+    target.set(trainCenterX, 1.9, 0);
   }
   const direction = position.clone().sub(target);
   const spherical = new THREE.Spherical().setFromVector3(direction);
@@ -1743,6 +1799,9 @@ function animate() {
     journeyElapsed += rawDelta * (speed / 18);
     travelled = Math.min(journeyLength, (journeyElapsed / journeyDuration) * journeyLength);
     wheels.forEach((wheel) => {
+      wheel.rotation.z -= speed * rawDelta * 1.35;
+    });
+    coachWheelGroups.forEach((wheel) => {
       wheel.rotation.z -= speed * rawDelta * 1.35;
     });
     rods.forEach((rod, index) => {
