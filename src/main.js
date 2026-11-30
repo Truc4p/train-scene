@@ -225,7 +225,12 @@ const materials = {
     metalness: 0.24,
   }),
   engineDark: new THREE.MeshStandardMaterial({ color: '#17201f', roughness: 0.38, metalness: 0.32 }),
-  brass: new THREE.MeshStandardMaterial({ color: '#c29452', roughness: 0.28, metalness: 0.76 }),
+  brass: new THREE.MeshStandardMaterial({
+    color: '#c29452',
+    roughness: 0.28,
+    metalness: 0.76,
+    side: THREE.DoubleSide,
+  }),
   red: new THREE.MeshStandardMaterial({
     color: '#70283d',
     emissive: '#20070e',
@@ -244,8 +249,14 @@ const materials = {
     transparent: true,
     opacity: 0.42,
     depthWrite: false,
+    side: THREE.DoubleSide,
   }),
-  upholstery: new THREE.MeshStandardMaterial({ color: '#761d37', roughness: 0.78 }),
+  upholstery: new THREE.MeshStandardMaterial({
+    color: '#761d37',
+    roughness: 0.78,
+    side: THREE.DoubleSide,
+  }),
+  carpet: new THREE.MeshStandardMaterial({ color: '#342026', roughness: 0.96 }),
   rail: new THREE.MeshStandardMaterial({ color: '#393738', roughness: 0.28, metalness: 0.8 }),
 };
 
@@ -522,6 +533,14 @@ function buildCarriage(parent, x) {
     }
   }
   box(carriage, [6.65, 0.16, 2.1], materials.engineDark, [0, 1.48, 0]);
+  box(carriage, [6.45, 0.035, 1.08], materials.carpet, [0, 1.58, 0]);
+  for (const patternX of [-2.4, -1.2, 0, 1.2, 2.4]) {
+    box(carriage, [0.045, 0.012, 0.78], materials.brass, [patternX, 1.604, 0]);
+    box(carriage, [0.22, 0.012, 0.045], materials.brass, [patternX, 1.604, 0]);
+  }
+  for (const ribX of [-2.7, -1.35, 0, 1.35, 2.7]) {
+    box(carriage, [0.045, 0.055, 2.08], materials.brass, [ribX, 2.78, 0]);
+  }
   for (const seatX of [-2.4, -0.8, 0.8, 2.4]) {
     for (const side of [-1, 1]) {
       const seatZ = side * 0.43;
@@ -535,6 +554,27 @@ function buildCarriage(parent, x) {
     const coachLamp = new THREE.PointLight('#ffbb70', 3.5, 6, 2);
     coachLamp.position.set(0, 2.55, z * 0.58);
     carriage.add(coachLamp);
+    for (const wx of windowPositions) {
+      for (const offset of [-0.43, 0.43]) {
+        box(carriage, [0.16, 1.02, 0.07], materials.upholstery, [wx + offset, 2.25, z * 0.98]);
+      }
+      box(carriage, [0.88, 0.1, 0.07], materials.upholstery, [wx, 2.78, z * 0.98]);
+      for (const offset of [-0.43, 0.43]) {
+        box(carriage, [0.045, 1.18, 0.035], materials.brass, [wx + offset, 2.27, z * 0.94]);
+      }
+      for (const y of [1.65, 2.89]) {
+        box(carriage, [0.9, 0.04, 0.035], materials.brass, [wx, y, z * 0.94]);
+      }
+    }
+  }
+  for (const lampX of [-1.6, 1.6]) {
+    cylinder(carriage, 0.018, 0.018, 0.1, materials.brass, [lampX, 2.72, 0]);
+    const coachShade = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), materials.glass);
+    coachShade.position.set(lampX, 2.58, 0);
+    carriage.add(coachShade);
+    const coachLight = new THREE.PointLight('#ffbb70', 2.2, 5, 2);
+    coachLight.position.set(lampX, 2.5, 0);
+    carriage.add(coachLight);
   }
   for (const wx of [-1.65, 0, 1.65]) {
     box(carriage, [0.045, 0.7, 0.055], materials.brass, [wx, 1.55, 1.2]);
@@ -885,7 +925,7 @@ for (let i = 0; i < smokeCount; i += 1) {
 let smokeIndex = 0;
 let smokeTimer = 0;
 
-const cameraModes = ['Side', 'Front', 'Cab'];
+const cameraModes = ['Side', 'Front', 'Cab', 'Interior'];
 let cameraMode = 0;
 let cameraYaw = 0;
 let cameraPitch = 0.08;
@@ -1201,6 +1241,11 @@ function updateSmoke(dt) {
 }
 
 function updateCamera(dt) {
+  const fieldOfView = cameraMode === 3 ? 52 : 42;
+  if (camera.fov !== fieldOfView) {
+    camera.fov = fieldOfView;
+    camera.updateProjectionMatrix();
+  }
   const target = new THREE.Vector3(0, 2.05, 0);
   let position;
   if (cameraMode === 1) {
@@ -1209,6 +1254,9 @@ function updateCamera(dt) {
   } else if (cameraMode === 2) {
     position = new THREE.Vector3(-1.85, 3.1, 0);
     target.set(10, 3.1, 0);
+  } else if (cameraMode === 3) {
+    position = new THREE.Vector3(-10.8, 2.48, 0.08);
+    target.set(-13.6, 2.3, 0.75);
   } else {
     const distance = Math.max(22, 12 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
     position = new THREE.Vector3(-4.3, 5.4, distance);
@@ -1224,6 +1272,13 @@ function updateCamera(dt) {
     camera.position.x += cameraYaw * -3;
     camera.position.y += cameraPitch * 2;
     camera.lookAt(target.x, target.y + cameraPitch * 3, target.z);
+  } else if (cameraMode === 3) {
+    const viewDirection = target.clone().sub(position);
+    const interiorView = new THREE.Spherical().setFromVector3(viewDirection);
+    interiorView.theta += cameraYaw;
+    interiorView.phi = THREE.MathUtils.clamp(interiorView.phi - cameraPitch, 0.2, Math.PI - 0.2);
+    camera.position.copy(position);
+    camera.lookAt(position.clone().add(new THREE.Vector3().setFromSpherical(interiorView)));
   } else {
     camera.position.lerp(desired, 1 - Math.exp(-dt * 3.5));
     camera.lookAt(target);

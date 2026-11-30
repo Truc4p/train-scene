@@ -17,7 +17,7 @@ Open the local URL printed by Vite. Create a production build with `npm run buil
 ## Controls
 
 - Drag on the scene to look around.
-- Press **C** or use the camera button to switch between side, front and cab views.
+- Press **C** or use the camera button to cycle through side, front, cab and passenger-car interior views.
 - Press **Space** or use the pause button to pause or resume.
 - Adjust the speed with the slider.
 - Press **M** or use the sound button to toggle the synthesized train sound.
