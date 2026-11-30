@@ -3,44 +3,45 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#8fc2d7" />
-    <title>The Golden Line — Three.js Train Ride</title>
+    <meta name="theme-color" content="#eee9dc" />
+    <meta name="description" content="Step into a candlelit holiday dining room, brought to life in Three.js." />
+    <title>The Winter House — A Holiday Scene</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/holiday.css" />
   </head>
   <body>
-    <div id="app">
-      <canvas id="scene" aria-label="A steam train travelling from morning into the night"></canvas>
+    <main class="experience">
+      <canvas id="scene" aria-label="A Three.js holiday dining room with a decorated fireplace, a candlelit table, and evergreen garlands"></canvas>
+      <div class="grain" aria-hidden="true"></div>
       <header class="masthead">
-        <div class="eyebrow">A little journey through the countryside</div>
-        <h1>The Golden Line</h1>
+        <a class="wordmark" href="/" aria-label="The Winter House home">WINTER<span>HOUSE</span></a>
+        <span class="season">A HOME FOR THE HOLIDAYS <i></i> EST. 1924</span>
       </header>
-      <div class="readout">
-        <span id="clock">07:10</span>
-        <span class="readout-copy">
-          <span id="day-phase" class="readout-label">EARLY MORNING</span>
-          <span id="weather" class="weather">Morning mist · clear skies</span>
-        </span>
-      </div>
-      <div class="station">
-        <span id="station-label" class="readout-label">NEXT STATION</span>
-        <strong id="station-name">Brookfield</strong>
-        <span class="station-progress" aria-hidden="true"><i></i></span>
-        <span id="distance">14.0 km</span>
-      </div>
-      <div class="controls">
-        <div class="control-row">
-          <button id="camera-button" type="button" aria-label="Change camera (C)">C&nbsp; Camera: Side</button>
-          <button id="pause-button" type="button" aria-label="Pause or resume the ride (Space)">Pause</button>
-          <button id="sound-button" type="button" aria-label="Toggle train sound" aria-pressed="false">Sound off</button>
+      <section class="intro" aria-label="Scene introduction">
+        <p class="eyebrow"><span></span> A winter gathering</p>
+        <h1>A season<br />to <em>gather.</em></h1>
+        <p class="description">Evergreen boughs, candlelight, and one more place at the table.</p>
+        <button id="explore-button" class="explore" type="button">
+          <span class="explore-icon" aria-hidden="true">↗</span>
+          <span>Wander through the room</span>
+        </button>
+      </section>
+      <aside class="scene-note" aria-live="polite">
+        <span class="note-index"><span id="view-index">01</span> <i></i> 05</span>
+        <span id="scene-caption">The Christmas dining room</span>
+      </aside>
+      <footer class="footer">
+        <span>THE WINTER HOUSE <i></i> <a class="train-link" href="/train.html">THE GOLDEN LINE</a></span>
+        <div class="view-controls" aria-label="Scene controls">
+          <button id="view-button" type="button" aria-label="Change view">CHANGE VIEW <span>↗</span></button>
+          <span class="drag-hint"><b>↔</b> DRAG TO LOOK AROUND</span>
         </div>
-        <label class="speed-control" for="speed">
-          <span>Speed</span>
-          <input id="speed" type="range" min="8" max="42" value="18" />
-          <strong><span id="speed-value">65</span> <small>km/h</small></strong>
-        </label>
-        <div class="hint">Drag to look around · C changes view · Space pauses · M toggles sound</div>
-      </div>
-      <div id="loading" class="loading">Preparing your train ride…</div>
-    </div>
-    <script type="module" src="/src/main.js"></script>
+      </footer>
+      <div id="loading" class="loading"><span></span>Setting the table…</div>
+      <div class="vignette" aria-hidden="true"></div>
+    </main>
+    <script type="module" src="/src/holiday.js"></script>
   </body>
 </html>

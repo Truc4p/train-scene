@@ -1,9 +1,9 @@
-# The Golden Line
+# The Winter House
 
-A small, procedural Three.js train ride from a bright morning departure to a
-starry night arrival. The sky, lighting, countryside colors, clock and station
-readouts change along the route. The locomotive, carriage, track, trees, grass,
-hills and smoke are generated in JavaScript; no 3D assets are required.
+A candlelit holiday dining room built entirely from procedural Three.js
+geometry: a dressed fireplace, evergreen wreath and garlands, place settings,
+chairs, chandelier, and a black-and-ivory checkerboard floor. No 3D assets are
+required.
 
 ## Run locally
 
@@ -17,10 +17,8 @@ Open the local URL printed by Vite. Create a production build with `npm run buil
 ## Controls
 
 - Drag on the scene to look around.
-- Press **C** or use the camera button to switch between side, front and cab views.
-- Press **Space** or use the pause button to pause or resume.
-- Adjust the speed with the slider.
-- Press **M** or use the sound button to toggle the synthesized train sound.
+- Use **Change view** or **Wander through the room** to cycle through five camera views.
 
-The scene is assembled in `src/main.js`; the overlay and responsive layout are in
-`index.html` and `src/style.css`.
+The holiday scene is assembled in `src/holiday.js`; its overlay and responsive
+layout are in `index.html` and `src/holiday.css`. The original train ride remains
+available at `/train.html`.

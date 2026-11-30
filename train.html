@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#8fc2d7" />
+    <title>The Golden Line — Three.js Train Ride</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" aria-label="A steam train travelling from morning into the night"></canvas>
+      <header class="masthead">
+        <div class="eyebrow">A little journey through the countryside</div>
+        <h1>The Golden Line</h1>
+      </header>
+      <div class="readout">
+        <span id="clock">07:10</span>
+        <span class="readout-copy">
+          <span id="day-phase" class="readout-label">EARLY MORNING</span>
+          <span id="weather" class="weather">Morning mist · clear skies</span>
+        </span>
+      </div>
+      <div class="station">
+        <span id="station-label" class="readout-label">NEXT STATION</span>
+        <strong id="station-name">Brookfield</strong>
+        <span class="station-progress" aria-hidden="true"><i></i></span>
+        <span id="distance">14.0 km</span>
+      </div>
+      <div class="controls">
+        <div class="control-row">
+          <button id="camera-button" type="button" aria-label="Change camera (C)">C&nbsp; Camera: Side</button>
+          <button id="pause-button" type="button" aria-label="Pause or resume the ride (Space)">Pause</button>
+          <button id="sound-button" type="button" aria-label="Toggle train sound" aria-pressed="false">Sound off</button>
+        </div>
+        <label class="speed-control" for="speed">
+          <span>Speed</span>
+          <input id="speed" type="range" min="8" max="42" value="18" />
+          <strong><span id="speed-value">65</span> <small>km/h</small></strong>
+        </label>
+        <div class="hint">Drag to look around · C changes view · Space pauses · M toggles sound</div>
+      </div>
+      <div id="loading" class="loading">Preparing your train ride…</div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
