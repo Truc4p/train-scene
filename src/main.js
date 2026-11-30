@@ -264,6 +264,7 @@ const materials = {
   lampshade: new THREE.MeshStandardMaterial({ color: '#f0d9aa', roughness: 0.72 }),
   tabletop: new THREE.MeshStandardMaterial({ color: '#e1d3b7', roughness: 0.72 }),
   china: new THREE.MeshStandardMaterial({ color: '#f4ecdc', roughness: 0.32 }),
+  tea: new THREE.MeshStandardMaterial({ color: '#593321', roughness: 0.42 }),
   rail: new THREE.MeshStandardMaterial({ color: '#393738', roughness: 0.28, metalness: 0.8 }),
 };
 
@@ -399,6 +400,47 @@ function addTrainBadge(parent, position, size, label) {
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
   );
   badge.position.set(...position);
+  parent.add(badge);
+}
+
+function addSeatBadge(parent, position) {
+  const badgeCanvas = document.createElement('canvas');
+  badgeCanvas.width = 128;
+  badgeCanvas.height = 96;
+  const context = badgeCanvas.getContext('2d');
+  context.fillStyle = '#efe4cc';
+  context.beginPath();
+  context.roundRect(8, 8, 112, 80, 18);
+  context.fill();
+  context.strokeStyle = '#c29452';
+  context.lineWidth = 3;
+  context.stroke();
+  context.fillStyle = '#9b7440';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = '600 35px Georgia';
+  context.fillText('GL', 64, 42);
+  context.font = '600 10px Georgia';
+  context.fillText('GOLDEN LINE', 64, 69);
+  for (const x of [18, 30, 42, 54, 74, 86, 98, 110]) {
+    context.beginPath();
+    context.arc(x, 83, 2, 0, Math.PI * 2);
+    context.fill();
+  }
+  const texture = new THREE.CanvasTexture(badgeCanvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const badge = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.21, 0.135),
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      alphaTest: 0.1,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  badge.position.set(...position);
+  badge.rotation.y = Math.PI / 2;
   parent.add(badge);
 }
 
@@ -555,26 +597,44 @@ function buildCarriage(parent, x) {
   for (const ribX of [-2.7, -1.35, 0, 1.35, 2.7]) {
     box(carriage, [0.045, 0.055, 2.08], materials.brass, [ribX, 2.78, 0]);
   }
-  const seatCushionGeometry = new RoundedBoxGeometry(0.86, 0.22, 0.52, 4, 0.07);
-  const seatBackGeometry = new RoundedBoxGeometry(0.84, 0.62, 0.2, 4, 0.08);
-  const tuftGeometry = new THREE.SphereGeometry(0.026, 8, 6);
+  const seatCushionGeometry = new RoundedBoxGeometry(0.52, 0.22, 0.64, 4, 0.07);
+  const seatBackGeometry = new RoundedBoxGeometry(0.2, 0.62, 0.64, 4, 0.08);
+  const armrestGeometry = new RoundedBoxGeometry(0.48, 0.1, 0.08, 3, 0.04);
+  const armrestTrimGeometry = new RoundedBoxGeometry(0.4, 0.014, 0.018, 2, 0.006);
+  const seatTrimGeometry = new RoundedBoxGeometry(0.018, 0.5, 0.018, 2, 0.006);
+  const tuftGeometry = new THREE.SphereGeometry(0.018, 8, 6);
   for (const seatX of [-2.4, -0.8, 0.8, 2.4]) {
-    for (const side of [-1, 1]) {
-      const seatZ = side * 0.55;
-      box(carriage, [0.94, 0.06, 0.6], materials.brass, [seatX, 1.54, seatZ]);
+    const sides = seatX === 2.4 ? [1] : [-1, 1];
+    for (const side of sides) {
+      const seatZ = side * 0.68;
+      box(carriage, [0.56, 0.06, 0.72], materials.brass, [seatX, 1.54, seatZ]);
       const seatCushion = new THREE.Mesh(seatCushionGeometry, materials.upholstery);
       seatCushion.position.set(seatX, 1.73, seatZ);
       seatCushion.castShadow = true;
       carriage.add(seatCushion);
       const seatBack = new THREE.Mesh(seatBackGeometry, materials.upholstery);
-      seatBack.position.set(seatX, 2.12, side * 0.9);
+      seatBack.position.set(seatX - 0.38, 2.12, seatZ);
       seatBack.castShadow = true;
       carriage.add(seatBack);
-      for (const tuftX of [-0.22, 0, 0.22]) {
+      for (const trimSide of [-1, 1]) {
+        const seatTrim = new THREE.Mesh(seatTrimGeometry, materials.brass);
+        seatTrim.position.set(seatX - 0.27, 2.12, seatZ + trimSide * 0.28);
+        carriage.add(seatTrim);
+      }
+      addSeatBadge(carriage, [seatX - 0.265, 2.3, seatZ]);
+      for (const tuftZ of [-0.22, 0, 0.22]) {
         const tuft = new THREE.Mesh(tuftGeometry, materials.seatButton);
-        tuft.position.set(seatX + tuftX, 2.1, side * 0.8);
-        tuft.scale.set(1, 1.15, 0.45);
+        tuft.position.set(seatX - 0.27, 2.1, seatZ + tuftZ * 0.78);
+        tuft.scale.set(0.45, 1, 1);
         carriage.add(tuft);
+      }
+      for (const armrestSide of [-1, 1]) {
+        const armrest = new THREE.Mesh(armrestGeometry, materials.wood);
+        armrest.position.set(seatX + 0.02, 1.92, seatZ + armrestSide * 0.35);
+        carriage.add(armrest);
+        const trim = new THREE.Mesh(armrestTrimGeometry, materials.brass);
+        trim.position.set(seatX + 0.02, 1.978, seatZ + armrestSide * 0.35);
+        carriage.add(trim);
       }
     }
   }
@@ -604,15 +664,34 @@ function buildCarriage(parent, x) {
     coachLight.position.set(lampX, 2.43, 0);
     carriage.add(coachLight);
   }
-  box(carriage, [0.72, 0.06, 0.62], materials.tabletop, [0, 2.02, 0.65]);
-  for (const tableX of [-0.29, 0.29]) {
-    for (const tableZ of [0.4, 0.9]) {
+  const tableTop = new THREE.Mesh(
+    new RoundedBoxGeometry(1, 0.06, 0.8, 4, 0.06),
+    materials.tabletop,
+  );
+  tableTop.position.set(1.7, 2.02, -0.65);
+  tableTop.castShadow = true;
+  tableTop.receiveShadow = true;
+  carriage.add(tableTop);
+  for (const z of [-1, 1]) {
+    box(carriage, [0.9, 0.012, 0.018], materials.brass, [1.7, 2.058, -0.65 + z * 0.35]);
+  }
+  for (const x of [-1, 1]) {
+    box(carriage, [0.018, 0.012, 0.68], materials.brass, [1.7 + x * 0.44, 2.058, -0.65]);
+  }
+  for (const tableX of [1.32, 2.08]) {
+    for (const tableZ of [-0.9, -0.4]) {
       box(carriage, [0.045, 0.45, 0.045], materials.brass, [tableX, 1.78, tableZ]);
     }
   }
-  cylinder(carriage, 0.12, 0.12, 0.018, materials.china, [-0.12, 2.06, 0.61], [0, 0, 0], 24);
-  cylinder(carriage, 0.045, 0.035, 0.085, materials.china, [0.15, 2.11, 0.68], [0, 0, 0], 16);
-  cylinder(carriage, 0.035, 0.03, 0.012, materials.engineDark, [0.15, 2.16, 0.68], [0, 0, 0], 16);
+  cylinder(carriage, 0.12, 0.12, 0.018, materials.china, [1.48, 2.06, -0.73], [0, 0, 0], 24);
+  cylinder(carriage, 0.045, 0.035, 0.085, materials.china, [1.94, 2.11, -0.63], [0, 0, 0], 16);
+  cylinder(carriage, 0.03, 0.03, 0.008, materials.tea, [1.94, 2.156, -0.63], [0, 0, 0], 16);
+  const teapot = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), materials.brass);
+  teapot.position.set(1.7, 2.13, -0.48);
+  teapot.scale.set(0.08, 0.07, 0.07);
+  carriage.add(teapot);
+  cylinder(carriage, 0.03, 0.04, 0.018, materials.brass, [1.7, 2.205, -0.48], [0, 0, 0], 16);
+  cylinder(carriage, 0.012, 0.02, 0.12, materials.brass, [1.7, 2.15, -0.39], [Math.PI / 2, 0, 0], 12);
   for (const wx of [-1.65, 0, 1.65]) {
     box(carriage, [0.045, 0.7, 0.055], materials.brass, [wx, 1.55, 1.2]);
     box(carriage, [0.045, 0.7, 0.055], materials.brass, [wx, 1.55, -1.2]);
@@ -1286,7 +1365,7 @@ function updateSmoke(dt) {
 }
 
 function updateCamera(dt) {
-  const fieldOfView = cameraMode === 3 ? 46 : 42;
+  const fieldOfView = cameraMode === 3 ? 64 : 42;
   if (camera.fov !== fieldOfView) {
     camera.fov = fieldOfView;
     camera.updateProjectionMatrix();
@@ -1300,8 +1379,8 @@ function updateCamera(dt) {
     position = new THREE.Vector3(-1.85, 3.1, 0);
     target.set(10, 3.1, 0);
   } else if (cameraMode === 3) {
-    position = new THREE.Vector3(-9.1, 2.34, 0.02);
-    target.set(-14.55, 1.98, 0.72);
+    position = new THREE.Vector3(-9.1, 2.38, 0);
+    target.set(-14.55, 1.98, 0.5);
   } else {
     const distance = Math.max(22, 12 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
     position = new THREE.Vector3(-4.3, 5.4, distance);
