@@ -388,6 +388,9 @@ ground.position.set(0, -0.07, -30);
 ground.receiveShadow = true;
 scene.add(ground);
 
+const coastalScenery = new THREE.Group();
+coastalScenery.visible = false;
+scene.add(coastalScenery);
 const beachGeometry = new THREE.PlaneGeometry(1200, 12, 240, 8);
 const beachPositions = beachGeometry.attributes.position;
 for (let vertex = 0; vertex < beachPositions.count; vertex += 1) {
@@ -398,11 +401,16 @@ for (let vertex = 0; vertex < beachPositions.count; vertex += 1) {
 }
 beachGeometry.computeVertexNormals();
 beachGeometry.rotateX(-Math.PI / 2);
-const beachMaterial = new THREE.MeshStandardMaterial({ color: '#d8c291', roughness: 0.96 });
+const beachMaterial = new THREE.MeshStandardMaterial({
+  color: '#d8c291',
+  roughness: 0.96,
+  transparent: true,
+  opacity: 0,
+});
 const beach = new THREE.Mesh(beachGeometry, beachMaterial);
 beach.position.z = -30;
 beach.receiveShadow = true;
-scene.add(beach);
+coastalScenery.add(beach);
 
 function makeOceanTexture() {
   const size = 512;
@@ -444,10 +452,12 @@ const oceanMaterial = new THREE.MeshStandardMaterial({
   map: makeOceanTexture(),
   roughness: 0.34,
   metalness: 0.08,
+  transparent: true,
+  opacity: 0,
 });
 const ocean = new THREE.Mesh(oceanGeometry, oceanMaterial);
 ocean.position.set(0, -0.12, -146);
-scene.add(ocean);
+coastalScenery.add(ocean);
 
 const fogStops = [
   { progress: 0, colors: ['#9bbfc1'] },
@@ -896,7 +906,7 @@ scene.add(ballast);
 
 // Distant, layered hills are simple hand-shaped silhouettes.
 const hillMaterials = [];
-function makeHill(color, z, y, scale, seed, paletteIndex, x = 0) {
+function makeHill(color, z, y, scale, seed, paletteIndex, x = 0, parent = scene) {
   const shape = new THREE.Shape();
   shape.moveTo(-260, -12);
   for (let x = -260; x <= 260; x += 4) {
@@ -913,21 +923,23 @@ function makeHill(color, z, y, scale, seed, paletteIndex, x = 0) {
     color,
     roughness: 1,
     side: THREE.DoubleSide,
+    transparent: parent === coastalScenery,
+    opacity: parent === coastalScenery ? 0 : 1,
   });
-  hillMaterials.push({ material, paletteIndex });
+  hillMaterials.push({ material, paletteIndex, coastal: parent === coastalScenery });
   const hill = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
   hill.position.set(x, -1, z);
   hill.scale.setScalar(scale);
-  scene.add(hill);
+  parent.add(hill);
 }
-makeHill('#688363', -110, 9, 1.15, 2.2, 1, -320);
-makeHill('#536d59', -88, 6, 1.02, 5.1, 2, 320);
-makeHill('#738066', -70, 5, 0.94, 8.3, 1, -320);
-makeHill('#536d59', -54, 2, 0.9, 11.7, 2, 320);
-makeHill('#3d554b', -39, 0, 0.78, 14.3, 3, -320);
-makeHill('#60846d', -252, 8, 0.72, 21.4, 1, -225);
-makeHill('#76916e', -264, 11, 0.62, 28.1, 2, 225);
-makeHill('#4f745f', -278, -6, 0.32, 34.8, 3);
+makeHill('#688363', -110, 9, 1.15, 2.2, 1);
+makeHill('#536d59', -88, 6, 1.02, 5.1, 2);
+makeHill('#738066', -70, 5, 0.94, 8.3, 1);
+makeHill('#536d59', -54, 2, 0.9, 11.7, 2);
+makeHill('#3d554b', -39, 0, 0.78, 14.3, 3);
+makeHill('#60846d', -252, 8, 0.72, 21.4, 1, -225, coastalScenery);
+makeHill('#76916e', -264, 11, 0.62, 28.1, 2, 225, coastalScenery);
+makeHill('#4f745f', -278, -6, 0.32, 34.8, 3, 0, coastalScenery);
 
 // Forest uses instancing so the large landscape stays inexpensive to render.
 function makeInstanced(geometry, material, count) {
@@ -939,7 +951,7 @@ function makeInstanced(geometry, material, count) {
   return mesh;
 }
 
-const treeCount = 220;
+const treeCount = 1200;
 const coniferCount = Math.floor(treeCount * 0.4);
 const trees = [];
 const trunkMesh = makeInstanced(
@@ -1001,10 +1013,9 @@ const coniferMeshes = Array.from({ length: 4 }, (_, tier) => makeInstanced(
 ));
 for (let i = 0; i < treeCount; i += 1) {
   const conifer = i < coniferCount;
-  const treeX = (Math.random() < 0.5 ? -1 : 1) * (50 + Math.random() * 65);
   trees.push({
-    x: treeX + 115,
-    z: -13 - Math.random() * 17,
+    x: (Math.random() - 0.5) * 230,
+    z: -13 - Math.random() * 68,
     height: 3.2 + Math.random() * 3.8,
     width: 0.8 + Math.random() * 1.05,
     phase: Math.random() * Math.PI * 2,
@@ -1049,10 +1060,17 @@ const palmFrondMaterial = new THREE.MeshStandardMaterial({
   color: '#39724e',
   side: THREE.DoubleSide,
   roughness: 0.9,
+  transparent: true,
+  opacity: 0,
 });
-const palmTrunkMaterial = new THREE.MeshStandardMaterial({ color: '#76573e', roughness: 1 });
+const palmTrunkMaterial = new THREE.MeshStandardMaterial({
+  color: '#76573e',
+  roughness: 1,
+  transparent: true,
+  opacity: 0,
+});
 const palms = [];
-for (let index = 0; index < 12; index += 1) {
+for (let index = 0; index < 16; index += 1) {
   const palm = new THREE.Group();
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
@@ -1068,15 +1086,17 @@ for (let index = 0; index < 12; index += 1) {
     leaf.rotation.y = (frond / 8) * Math.PI * 2;
     palm.add(leaf);
   }
-  const side = index < 6 ? -1 : 1;
-  const x = side * (44 + (index % 6) * 12) + (Math.random() - 0.5) * 8 + 115;
+  const side = index < 8 ? -1 : 1;
+  const x = side * (26 + (index % 8) * 11) + (Math.random() - 0.5) * 8 + 115;
   const z = -23 - Math.random() * 12;
-  const scale = 0.72 + Math.random() * 0.48;
+  const scale = 0.82 + Math.random() * 0.5;
   palm.scale.setScalar(scale);
   palm.position.set(x, terrainHeight(x, z) - 0.07, z);
-  scene.add(palm);
+  coastalScenery.add(palm);
   palms.push({ palm, x, z });
 }
+const coastalMaterials = [beachMaterial, oceanMaterial, palmFrondMaterial, palmTrunkMaterial];
+let coastalAmount = 0;
 
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -1332,6 +1352,9 @@ function updateJourney(progress) {
     && !(progress >= 1 && lastJourneyUpdate < 1)
   ) return;
   lastJourneyUpdate = progress;
+  coastalAmount = THREE.MathUtils.smoothstep(progress, 0.3, 0.47);
+  coastalScenery.visible = coastalAmount > 0;
+  coastalMaterials.forEach((material) => { material.opacity = coastalAmount; });
 
   const startMinutes = 7 * 60 + 10;
   const endMinutes = 21 * 60 + 15;
@@ -1398,7 +1421,13 @@ function updateJourney(progress) {
 
   const landscapeColors = interpolateStops(landscapeStops, progress);
   groundMaterial.color.copy(landscapeColors[0]);
-  hillMaterials.forEach(({ material, paletteIndex }) => material.color.copy(landscapeColors[paletteIndex]));
+  hillMaterials.forEach(({ material, paletteIndex, coastal }) => {
+    material.color.copy(landscapeColors[paletteIndex]);
+    const opacity = coastal ? coastalAmount : 1 - coastalAmount;
+    material.transparent = opacity < 1;
+    material.opacity = opacity;
+    material.depthWrite = opacity >= 1;
+  });
   oceanMaterial.color.copy(interpolateStops([
     { progress: 0, colors: ['#b7ded1'] },
     { progress: 0.45, colors: ['#d3e2d0'] },
@@ -1438,9 +1467,14 @@ function updateInstancedScenery(time) {
   for (const [treeIndex, tree] of trees.entries()) {
     const x = THREE.MathUtils.euclideanModulo(tree.x - travelled, 230) - 115;
     const rootY = terrainHeight(x, tree.z) - 0.07;
+    const treeVisibility = 1 - coastalAmount * THREE.MathUtils.smoothstep(-tree.z, 12, 34);
     dummy.position.set(x, rootY + tree.height * 0.5, tree.z);
     dummy.rotation.set(0, tree.phase, 0);
-    dummy.scale.set(0.42 + tree.width * 0.09, tree.height / 2.1, 0.42 + tree.width * 0.09);
+    dummy.scale.set(
+      (0.42 + tree.width * 0.09) * treeVisibility,
+      (tree.height / 2.1) * treeVisibility,
+      (0.42 + tree.width * 0.09) * treeVisibility,
+    );
     dummy.updateMatrix();
     trunkMesh.setMatrixAt(treeIndex, dummy.matrix);
 
@@ -1457,7 +1491,7 @@ function updateInstancedScenery(time) {
       );
       dummy.position.copy(start).addScaledVector(direction, 0.5);
       dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
-      dummy.scale.set(0.7, direction.length(), 0.7);
+      dummy.scale.set(0.7 * treeVisibility, direction.length() * treeVisibility, 0.7 * treeVisibility);
       dummy.updateMatrix();
       branches.setMatrixAt(branchIndex, dummy.matrix);
       branchIndex += 1;
@@ -1472,7 +1506,11 @@ function updateInstancedScenery(time) {
         );
         dummy.rotation.set(0, tree.phase, 0);
         const spread = 1.12 - tier * 0.18;
-        dummy.scale.set(tree.width * spread, tree.height * 0.34, tree.width * spread);
+        dummy.scale.set(
+          tree.width * spread * treeVisibility,
+          tree.height * 0.34 * treeVisibility,
+          tree.width * spread * treeVisibility,
+        );
         dummy.updateMatrix();
         coniferMeshes[tier].setMatrixAt(coniferIndices[tier], dummy.matrix);
         coniferIndices[tier] += 1;
@@ -1486,9 +1524,9 @@ function updateInstancedScenery(time) {
         );
         dummy.rotation.set(cluster.z * 0.5, tree.phase, cluster.x * 0.25);
         dummy.scale.set(
-          tree.width * cluster.size,
-          tree.height * (0.12 + cluster.size * 0.045),
-          tree.width * cluster.size * 0.92,
+          tree.width * cluster.size * treeVisibility,
+          tree.height * (0.12 + cluster.size * 0.045) * treeVisibility,
+          tree.width * cluster.size * 0.92 * treeVisibility,
         );
         dummy.updateMatrix();
         leafMeshes[cluster.tone].setMatrixAt(leafIndices[cluster.tone], dummy.matrix);
