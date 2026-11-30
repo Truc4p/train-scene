@@ -7,11 +7,77 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#d4a58c');
-scene.fog = new THREE.FogExp2('#c99e89', 0.0065);
+scene.background = new THREE.Color('#1d2032');
+scene.fog = new THREE.FogExp2('#302c3e', 0.0075);
+
+function makeSkyTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 1024;
+  const context = canvas.getContext('2d');
+  const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+  gradient.addColorStop(0, '#171b31');
+  gradient.addColorStop(0.35, '#39314d');
+  gradient.addColorStop(0.58, '#93637e');
+  gradient.addColorStop(0.68, '#c4878c');
+  gradient.addColorStop(0.77, '#54445c');
+  gradient.addColorStop(1, '#181d2b');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const afterglow = context.createRadialGradient(
+    canvas.width * 0.28, canvas.height * 0.64, 10,
+    canvas.width * 0.28, canvas.height * 0.64, canvas.width * 0.22,
+  );
+  afterglow.addColorStop(0, 'rgba(255, 190, 166, 0.34)');
+  afterglow.addColorStop(1, 'rgba(255, 190, 166, 0)');
+  context.fillStyle = afterglow;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  context.save();
+  context.filter = 'blur(18px)';
+  for (let cloud = 0; cloud < 20; cloud += 1) {
+    const x = Math.random() * canvas.width;
+    const y = canvas.height * (0.53 + Math.random() * 0.11);
+    const width = 90 + Math.random() * 330;
+    context.beginPath();
+    context.ellipse(x, y, width, 3 + Math.random() * 9, 0, 0, Math.PI * 2);
+    context.fillStyle = `rgba(222, 164, 174, ${0.025 + Math.random() * 0.05})`;
+    context.fill();
+  }
+  context.restore();
+
+  for (let star = 0; star < 150; star += 1) {
+    const x = Math.random() * canvas.width;
+    const y = Math.random() * canvas.height * 0.43;
+    const radius = Math.random() * 1.4 + 0.3;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = `rgba(255, 239, 222, ${0.25 + Math.random() * 0.6})`;
+    context.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(420, 48, 32),
+  new THREE.MeshBasicMaterial({
+    map: makeSkyTexture(),
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+  }),
+);
+scene.add(sky);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 500);
 const clock = new THREE.Clock();
@@ -19,30 +85,31 @@ const train = new THREE.Group();
 scene.add(train);
 
 const materials = {
-  engine: new THREE.MeshStandardMaterial({ color: '#143b31', roughness: 0.42, metalness: 0.3 }),
-  engineDark: new THREE.MeshStandardMaterial({ color: '#101a18', roughness: 0.38, metalness: 0.45 }),
-  brass: new THREE.MeshStandardMaterial({ color: '#c58a43', roughness: 0.3, metalness: 0.72 }),
-  red: new THREE.MeshStandardMaterial({ color: '#8f2420', roughness: 0.42, metalness: 0.3 }),
+  engine: new THREE.MeshStandardMaterial({ color: '#245243', roughness: 0.32, metalness: 0.24 }),
+  engineDark: new THREE.MeshStandardMaterial({ color: '#17201f', roughness: 0.38, metalness: 0.32 }),
+  brass: new THREE.MeshStandardMaterial({ color: '#c29452', roughness: 0.28, metalness: 0.76 }),
+  red: new THREE.MeshStandardMaterial({ color: '#70283d', roughness: 0.4, metalness: 0.18 }),
   wheel: new THREE.MeshStandardMaterial({ color: '#171716', roughness: 0.48, metalness: 0.5 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#e6b96b', emissive: '#9a5423', emissiveIntensity: 0.45 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#d8a65e', emissive: '#b66b2e', emissiveIntensity: 0.8 }),
   rail: new THREE.MeshStandardMaterial({ color: '#393738', roughness: 0.28, metalness: 0.8 }),
 };
 
-const hemi = new THREE.HemisphereLight('#ffe8ce', '#4c4a3b', 1.8);
+const hemi = new THREE.HemisphereLight('#e4d7f0', '#24272d', 1.55);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffd29a', 3.1);
+const sun = new THREE.DirectionalLight('#ffc48f', 2.6);
 sun.position.set(-14, 22, 10);
 scene.add(sun);
-const fill = new THREE.DirectionalLight('#b7c8e3', 0.8);
+const fill = new THREE.DirectionalLight('#9aaedb', 1.1);
 fill.position.set(6, 8, -15);
 scene.add(fill);
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(1200, 300),
-  new THREE.MeshStandardMaterial({ color: '#81744c', roughness: 1 }),
+  new THREE.MeshStandardMaterial({ color: '#252a27', roughness: 1 }),
 );
 ground.rotation.x = -Math.PI / 2;
 ground.position.set(0, -0.07, -30);
+ground.receiveShadow = true;
 scene.add(ground);
 
 function box(parent, size, material, position, rotation = [0, 0, 0]) {
@@ -75,6 +142,9 @@ function buildLocomotive() {
   // Boiler and running board.
   box(body, [7.6, 0.35, 2.45], materials.engineDark, [0.2, 1.05, 0]);
   cylinder(body, 0.86, 0.86, 4.5, materials.engine, [1.05, 2.35, 0], [0, 0, Math.PI / 2], 32);
+  for (const x of [-0.55, 0.55, 1.55, 2.45]) {
+    cylinder(body, 0.88, 0.88, 0.1, materials.brass, [x, 2.35, 0], [0, 0, Math.PI / 2], 32);
+  }
   cylinder(body, 0.81, 0.81, 0.16, materials.brass, [3.33, 2.35, 0], [0, 0, Math.PI / 2], 32);
   cylinder(body, 0.74, 0.74, 0.12, materials.engineDark, [3.45, 2.35, 0], [0, 0, Math.PI / 2], 32);
   cylinder(body, 0.23, 0.28, 1.05, materials.engineDark, [2.55, 3.18, 0], [0, 0, -0.08], 20);
@@ -92,6 +162,9 @@ function buildLocomotive() {
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), materials.glass);
   lamp.position.set(3.99, 2.45, 0);
   body.add(lamp);
+  const headlight = new THREE.PointLight('#ffb86f', 18, 30, 2);
+  headlight.position.set(4.08, 2.45, 0);
+  body.add(headlight);
   box(body, [0.28, 0.22, 2.65], materials.red, [4.1, 1.27, 0]);
   for (const z of [-1.12, 1.12]) {
     cylinder(body, 0.2, 0.2, 0.22, materials.wheel, [4.17, 1.08, z], [Math.PI / 2, 0, 0], 16);
@@ -148,6 +221,13 @@ function buildCarriage(parent, x) {
   box(carriage, [6.9, 2.35, 2.35], materials.red, [0, 2.05, 0]);
   box(carriage, [7.05, 0.16, 2.42], materials.engineDark, [0, 3.25, 0]);
   box(carriage, [7.05, 0.12, 2.42], materials.brass, [0, 0.88, 0]);
+  for (const z of [-1.2, 1.2]) {
+    box(carriage, [6.8, 0.055, 0.055], materials.brass, [0, 3.03, z]);
+    box(carriage, [6.8, 0.045, 0.055], materials.brass, [0, 1.06, z]);
+    for (const x of [-1.65, 0, 1.65]) {
+      box(carriage, [0.045, 0.7, 0.055], materials.brass, [x, 1.55, z]);
+    }
+  }
   for (const wx of [-2.4, 2.4]) {
     for (const z of [-1.22, 1.22]) {
       cylinder(carriage, 0.64, 0.64, 0.17, materials.wheel, [wx, 0.72, z], [Math.PI / 2, 0, 0], 20);
@@ -157,6 +237,8 @@ function buildCarriage(parent, x) {
     const windowFrame = new THREE.MeshStandardMaterial({ color: '#c58a43', metalness: 0.55 });
     box(carriage, [0.86, 1.05, 0.1], windowFrame, [wx, 2.3, 1.19]);
     box(carriage, [0.66, 0.86, 0.08], materials.glass, [wx, 2.3, 1.25]);
+    box(carriage, [0.045, 0.86, 0.035], materials.engineDark, [wx, 2.3, 1.3]);
+    box(carriage, [0.66, 0.04, 0.035], materials.engineDark, [wx, 2.3, 1.3]);
   }
 }
 
@@ -173,6 +255,7 @@ const sleeperCount = 300;
 const sleeperGeometry = new THREE.BoxGeometry(0.38, 0.13, 3.4);
 const sleeperMaterial = new THREE.MeshStandardMaterial({ color: '#493b2c', roughness: 0.92 });
 const sleepers = new THREE.InstancedMesh(sleeperGeometry, sleeperMaterial, sleeperCount);
+sleepers.receiveShadow = true;
 const dummy = new THREE.Object3D();
 scene.add(sleepers);
 
@@ -203,9 +286,9 @@ function makeHill(color, z, y, scale, seed) {
   hill.scale.setScalar(scale);
   scene.add(hill);
 }
-makeHill('#a98c86', -75, 4, 1.1, 2.2);
-makeHill('#8a7b71', -54, 2, 0.9, 5.1);
-makeHill('#646958', -39, 0, 0.78, 8.3);
+makeHill('#51445a', -75, 4, 1.1, 2.2);
+makeHill('#39364b', -54, 2, 0.9, 5.1);
+makeHill('#292e3b', -39, 0, 0.78, 8.3);
 
 // Forest uses instancing so the large landscape stays inexpensive to render.
 function makeInstanced(geometry, material, count) {
@@ -217,47 +300,57 @@ function makeInstanced(geometry, material, count) {
   return mesh;
 }
 
-const treeCount = 85;
+const treeCount = 150;
+const coniferCount = Math.floor(treeCount * 0.4);
 const trees = [];
 const trunkMesh = makeInstanced(
   new THREE.CylinderGeometry(0.12, 0.24, 2.1, 7),
-  new THREE.MeshStandardMaterial({ color: '#55402d', roughness: 1 }),
+  new THREE.MeshStandardMaterial({ color: '#302a2b', roughness: 1 }),
   treeCount,
 );
 const crownMesh = makeInstanced(
   new THREE.IcosahedronGeometry(1, 1),
-  new THREE.MeshStandardMaterial({ color: '#68784c', roughness: 1, flatShading: true }),
-  treeCount,
+  new THREE.MeshStandardMaterial({ color: '#293b3b', roughness: 1, flatShading: true }),
+  treeCount - coniferCount,
 );
 const crownMesh2 = makeInstanced(
   new THREE.ConeGeometry(1, 2.6, 7),
-  new THREE.MeshStandardMaterial({ color: '#526044', roughness: 1, flatShading: true }),
-  Math.floor(treeCount * 0.35),
+  new THREE.MeshStandardMaterial({ color: '#243438', roughness: 1, flatShading: true }),
+  coniferCount,
 );
 for (let i = 0; i < treeCount; i += 1) {
   trees.push({
     x: (Math.random() - 0.5) * 230,
-    z: -13 - Math.random() * 30,
-    height: 3 + Math.random() * 4,
-    width: 1.1 + Math.random() * 1.5,
+    z: -20 - Math.random() * 45,
+    height: 2.8 + Math.random() * 3,
+    width: 0.75 + Math.random() * 0.9,
     phase: Math.random() * Math.PI * 2,
-    conifer: i < Math.floor(treeCount * 0.35),
+    conifer: i < Math.floor(treeCount * 0.4),
   });
 }
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -34;
+sun.shadow.camera.right = 34;
+sun.shadow.camera.top = 18;
+sun.shadow.camera.bottom = -8;
+sun.shadow.camera.near = 0.1;
+sun.shadow.camera.far = 80;
+sun.shadow.bias = -0.00015;
 
 // Telegraph poles and their fine wires add scale and a stronger sense of travel.
-const poleCount = 36;
+const poleCount = 24;
 const poles = [];
 const poleMaterial = new THREE.MeshStandardMaterial({ color: '#503728', roughness: 0.88 });
-const poleMesh = makeInstanced(new THREE.CylinderGeometry(0.09, 0.14, 8, 8), poleMaterial, poleCount);
+const poleMesh = makeInstanced(new THREE.CylinderGeometry(0.08, 0.12, 6.4, 8), poleMaterial, poleCount);
 const crossbarMesh = makeInstanced(new THREE.BoxGeometry(1.7, 0.13, 0.16), poleMaterial, poleCount);
-for (let i = 0; i < poleCount; i += 1) poles.push({ x: -110 + i * 6.4 });
+for (let i = 0; i < poleCount; i += 1) poles.push({ x: -110 + i * 9.5 });
 for (let wire = 0; wire < 3; wire += 1) {
   const points = [];
   for (let i = 0; i <= 160; i += 1) {
     const x = -150 + i * 1.9;
-    const sag = Math.sin((i / 160) * Math.PI * 36) * 0.19;
-    points.push(new THREE.Vector3(x, 6.6 - wire * 0.38 + sag, -7.5 - wire * 0.28));
+    const sag = Math.sin((i / 160) * Math.PI * 24) * 0.16;
+    points.push(new THREE.Vector3(x, 6.3 - wire * 0.34 + sag, -7.5 - wire * 0.28));
   }
   const line = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(points),
@@ -267,9 +360,9 @@ for (let wire = 0; wire < 3; wire += 1) {
 }
 
 // Grass blades are tiny cones with varied height and color.
-const grassCount = 1700;
-const grassGeometry = new THREE.ConeGeometry(0.09, 0.72, 3);
-const grassColors = ['#b18c45', '#d2a34e', '#917641', '#a4743d', '#c4a35a'];
+const grassCount = 1300;
+const grassGeometry = new THREE.ConeGeometry(0.06, 0.42, 3);
+const grassColors = ['#514b38', '#68563b', '#414537', '#5a4536', '#786447'];
 const grassMeshes = grassColors.map((color) => makeInstanced(
   grassGeometry,
   new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }),
@@ -346,13 +439,14 @@ function setCameraMode() {
 
 function updateInstancedScenery(time) {
   let crownIndex = 0;
-  for (const tree of trees) {
+  let broadleafIndex = 0;
+  for (const [treeIndex, tree] of trees.entries()) {
     const x = THREE.MathUtils.euclideanModulo(tree.x - travelled, 230) - 115;
     dummy.position.set(x, tree.height * 0.5, tree.z);
     dummy.rotation.set(0, tree.phase, 0);
     dummy.scale.set(tree.width * 0.55, tree.height / 2.1, tree.width * 0.55);
     dummy.updateMatrix();
-    trunkMesh.setMatrixAt(trees.indexOf(tree), dummy.matrix);
+    trunkMesh.setMatrixAt(treeIndex, dummy.matrix);
 
     dummy.position.set(x, tree.height * 1.12, tree.z);
     dummy.rotation.set(0, tree.phase, 0);
@@ -362,7 +456,8 @@ function updateInstancedScenery(time) {
       crownMesh2.setMatrixAt(crownIndex, dummy.matrix);
       crownIndex += 1;
     } else {
-      crownMesh.setMatrixAt(trees.indexOf(tree), dummy.matrix);
+      crownMesh.setMatrixAt(broadleafIndex, dummy.matrix);
+      broadleafIndex += 1;
     }
   }
   trunkMesh.instanceMatrix.needsUpdate = true;
@@ -479,6 +574,15 @@ function updateCamera(dt) {
 let audioContext;
 let oscillator;
 let gain;
+let soundEnabled = false;
+
+function setSoundEnabled(enabled) {
+  soundEnabled = enabled;
+  gain.gain.setTargetAtTime(enabled ? 0.06 : 0, audioContext.currentTime, 0.15);
+  soundButton.textContent = enabled ? 'Sound on' : 'Sound off';
+  soundButton.setAttribute('aria-pressed', String(enabled));
+}
+
 function toggleSound() {
   if (!audioContext) {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -486,22 +590,38 @@ function toggleSound() {
       soundButton.textContent = 'Sound unavailable';
       return;
     }
-    audioContext = new AudioContext();
-    oscillator = audioContext.createOscillator();
-    const filter = audioContext.createBiquadFilter();
-    gain = audioContext.createGain();
-    oscillator.type = 'sawtooth';
-    oscillator.frequency.value = 58;
-    filter.type = 'lowpass';
-    filter.frequency.value = 130;
-    gain.gain.value = 0;
-    oscillator.connect(filter).connect(gain).connect(audioContext.destination);
-    oscillator.start();
+    try {
+      audioContext = new AudioContext();
+      oscillator = audioContext.createOscillator();
+      const filter = audioContext.createBiquadFilter();
+      gain = audioContext.createGain();
+      oscillator.type = 'sawtooth';
+      oscillator.frequency.value = 58;
+      filter.type = 'lowpass';
+      filter.frequency.value = 520;
+      gain.gain.value = 0;
+      oscillator.connect(filter).connect(gain).connect(audioContext.destination);
+      oscillator.start();
+    } catch (error) {
+      console.error('Unable to start train audio.', error);
+      soundButton.textContent = 'Sound unavailable';
+      return;
+    }
   }
-  const enabled = gain.gain.value < 0.01;
-  gain.gain.setTargetAtTime(enabled ? 0.025 : 0, audioContext.currentTime, 0.15);
-  if (audioContext.state === 'suspended') audioContext.resume();
-  soundButton.textContent = enabled ? 'Sound on' : 'Sound off';
+  if (soundEnabled) {
+    setSoundEnabled(false);
+    return;
+  }
+  setSoundEnabled(true);
+  if (audioContext.state !== 'running') {
+    audioContext.resume().catch((error) => {
+      console.error('Unable to resume train audio.', error);
+      if (soundEnabled) {
+        setSoundEnabled(false);
+        soundButton.textContent = 'Sound unavailable';
+      }
+    });
+  }
 }
 
 function animate() {
@@ -556,14 +676,16 @@ canvas.addEventListener('pointermove', (event) => {
 canvas.addEventListener('pointerup', () => { dragging = false; });
 canvas.addEventListener('pointercancel', () => { dragging = false; });
 window.addEventListener('keydown', (event) => {
-  if (event.repeat || ['INPUT', 'BUTTON'].includes(document.activeElement?.tagName)) return;
-  if (event.key.toLowerCase() === 'c') {
+  const key = event.key.toLowerCase();
+  const activeTag = document.activeElement?.tagName;
+  if (event.repeat || activeTag === 'INPUT' || (activeTag === 'BUTTON' && key !== 'm')) return;
+  if (key === 'c') {
     cameraMode = (cameraMode + 1) % cameraModes.length;
     setCameraMode();
   } else if (event.code === 'Space') {
     paused = !paused;
     pauseButton.textContent = paused ? 'Resume' : 'Pause';
-  } else if (event.key.toLowerCase() === 'm') {
+  } else if (key === 'm') {
     toggleSound();
   }
 });
@@ -578,4 +700,5 @@ window.addEventListener('resize', () => {
 updateInstancedScenery(0);
 setCameraMode();
 loading.classList.add('hidden');
+updateCamera(1);
 animate();
