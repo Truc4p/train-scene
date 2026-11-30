@@ -27,12 +27,17 @@ const skyCanvas = document.createElement('canvas');
 skyCanvas.width = 2048;
 skyCanvas.height = 1024;
 const skyContext = skyCanvas.getContext('2d');
-const skyClouds = Array.from({ length: 20 }, () => ({
+const skyClouds = Array.from({ length: 38 }, () => ({
   x: Math.random() * skyCanvas.width,
-  y: skyCanvas.height * (0.53 + Math.random() * 0.11),
-  width: 90 + Math.random() * 330,
-  height: 3 + Math.random() * 9,
-  opacity: 0.025 + Math.random() * 0.05,
+  y: skyCanvas.height * (0.31 + Math.random() * 0.18),
+  width: 150 + Math.random() * 390,
+  height: 24 + Math.random() * 58,
+  opacity: 0.055 + Math.random() * 0.085,
+  puffs: Array.from({ length: 5 + Math.floor(Math.random() * 6) }, () => ({
+    x: Math.random() * 2 - 1,
+    y: Math.random() * 0.6 - 0.3,
+    scale: 0.28 + Math.random() * 0.5,
+  })),
 }));
 const skyStars = Array.from({ length: 150 }, () => ({
   x: Math.random() * skyCanvas.width,
@@ -68,8 +73,8 @@ function paintSky(progress) {
   skyContext.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
 
   const afterglow = skyContext.createRadialGradient(
-    skyCanvas.width * (0.2 + progress * 0.55), skyCanvas.height * 0.65, 10,
-    skyCanvas.width * (0.2 + progress * 0.55), skyCanvas.height * 0.65, skyCanvas.width * 0.22,
+    skyCanvas.width * (0.2 + progress * 0.55), skyCanvas.height * 0.5, 10,
+    skyCanvas.width * (0.2 + progress * 0.55), skyCanvas.height * 0.5, skyCanvas.width * 0.22,
   );
   afterglow.addColorStop(0, `rgba(255, 200, 154, ${0.2 * (1 - progress)})`);
   afterglow.addColorStop(1, 'rgba(255, 190, 166, 0)');
@@ -77,12 +82,23 @@ function paintSky(progress) {
   skyContext.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
 
   skyContext.save();
-  skyContext.filter = 'blur(18px)';
+  skyContext.filter = 'blur(14px)';
+  const cloudLight = 1 - THREE.MathUtils.smoothstep(progress, 0.72, 1) * 0.76;
   for (const cloud of skyClouds) {
-    skyContext.beginPath();
-    skyContext.ellipse(cloud.x, cloud.y, cloud.width, cloud.height, 0, 0, Math.PI * 2);
-    skyContext.fillStyle = `rgba(244, 215, 210, ${cloud.opacity})`;
-    skyContext.fill();
+    for (const puff of cloud.puffs) {
+      const x = cloud.x + puff.x * cloud.width * 0.42;
+      const y = cloud.y + puff.y * cloud.height;
+      const width = cloud.width * puff.scale;
+      const height = cloud.height * puff.scale;
+      const puffGradient = skyContext.createRadialGradient(x, y, 0, x, y, width);
+      puffGradient.addColorStop(0, `rgba(255, 242, 224, ${cloud.opacity * cloudLight})`);
+      puffGradient.addColorStop(0.68, `rgba(242, 215, 205, ${cloud.opacity * cloudLight * 0.55})`);
+      puffGradient.addColorStop(1, 'rgba(230, 207, 204, 0)');
+      skyContext.beginPath();
+      skyContext.ellipse(x, y, width, height, 0, 0, Math.PI * 2);
+      skyContext.fillStyle = puffGradient;
+      skyContext.fill();
+    }
   }
   skyContext.restore();
 
@@ -140,12 +156,35 @@ const train = new THREE.Group();
 scene.add(train);
 
 const materials = {
-  engine: new THREE.MeshStandardMaterial({ color: '#245243', roughness: 0.32, metalness: 0.24 }),
+  engine: new THREE.MeshStandardMaterial({
+    color: '#245243',
+    emissive: '#071b12',
+    emissiveIntensity: 0.16,
+    roughness: 0.32,
+    metalness: 0.24,
+  }),
   engineDark: new THREE.MeshStandardMaterial({ color: '#17201f', roughness: 0.38, metalness: 0.32 }),
   brass: new THREE.MeshStandardMaterial({ color: '#c29452', roughness: 0.28, metalness: 0.76 }),
-  red: new THREE.MeshStandardMaterial({ color: '#70283d', roughness: 0.4, metalness: 0.18 }),
+  red: new THREE.MeshStandardMaterial({
+    color: '#70283d',
+    emissive: '#20070e',
+    emissiveIntensity: 0.12,
+    roughness: 0.4,
+    metalness: 0.18,
+  }),
   wheel: new THREE.MeshStandardMaterial({ color: '#171716', roughness: 0.48, metalness: 0.5 }),
   glass: new THREE.MeshStandardMaterial({ color: '#d8a65e', emissive: '#b66b2e', emissiveIntensity: 0.8 }),
+  window: new THREE.MeshStandardMaterial({
+    color: '#b88450',
+    emissive: '#a85624',
+    emissiveIntensity: 0.48,
+    roughness: 0.22,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  }),
+  upholstery: new THREE.MeshStandardMaterial({ color: '#761d37', roughness: 0.78 }),
   rail: new THREE.MeshStandardMaterial({ color: '#393738', roughness: 0.28, metalness: 0.8 }),
 };
 
@@ -158,7 +197,39 @@ const fill = new THREE.DirectionalLight('#9aaedb', 1.1);
 fill.position.set(6, 8, -15);
 scene.add(fill);
 
-const groundMaterial = new THREE.MeshStandardMaterial({ color: '#526b4c', roughness: 1 });
+function makeMeadowTexture() {
+  const size = 512;
+  const meadowCanvas = document.createElement('canvas');
+  meadowCanvas.width = size;
+  meadowCanvas.height = size;
+  const context = meadowCanvas.getContext('2d');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, size, size);
+  for (let i = 0; i < 2200; i += 1) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const shade = Math.random() < 0.5 ? 105 : 255;
+    context.strokeStyle = `rgba(${shade}, ${shade}, ${shade}, ${0.025 + Math.random() * 0.075})`;
+    context.lineWidth = 0.5 + Math.random() * 1.2;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + Math.random() * 4, y - 2 - Math.random() * 7);
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(meadowCanvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(18, 5);
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return texture;
+}
+
+const groundMaterial = new THREE.MeshStandardMaterial({
+  color: '#526b4c',
+  map: makeMeadowTexture(),
+  roughness: 1,
+});
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(1200, 300),
   groundMaterial,
@@ -198,27 +269,79 @@ function cylinder(parent, radiusTop, radiusBottom, length, material, position, r
   return mesh;
 }
 
+function addTrainBadge(parent, position, size, label) {
+  const badgeCanvas = document.createElement('canvas');
+  badgeCanvas.width = 256;
+  badgeCanvas.height = 128;
+  const context = badgeCanvas.getContext('2d');
+  context.fillStyle = '#173b30';
+  context.fillRect(0, 0, badgeCanvas.width, badgeCanvas.height);
+  context.strokeStyle = '#d5ad68';
+  context.lineWidth = 7;
+  context.strokeRect(7, 7, badgeCanvas.width - 14, badgeCanvas.height - 14);
+  context.strokeRect(17, 17, badgeCanvas.width - 34, badgeCanvas.height - 34);
+  context.fillStyle = '#f1d49a';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = '600 27px Georgia';
+  context.fillText('THE GOLDEN LINE', 128, 45);
+  context.font = '600 42px Georgia';
+  context.fillText(label, 128, 91);
+  const texture = new THREE.CanvasTexture(badgeCanvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const badge = new THREE.Mesh(
+    new THREE.PlaneGeometry(size[0], size[1]),
+    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
+  );
+  badge.position.set(...position);
+  parent.add(badge);
+}
+
 function buildLocomotive() {
   const body = new THREE.Group();
   train.add(body);
 
-  // Boiler and running board.
+  // Boiler, handrails and fine brass bands.
   box(body, [7.6, 0.35, 2.45], materials.engineDark, [0.2, 1.05, 0]);
   cylinder(body, 0.86, 0.86, 4.5, materials.engine, [1.05, 2.35, 0], [0, 0, Math.PI / 2], 32);
-  for (const x of [-0.55, 0.55, 1.55, 2.45]) {
-    cylinder(body, 0.88, 0.88, 0.1, materials.brass, [x, 2.35, 0], [0, 0, Math.PI / 2], 32);
+  for (const x of [-1.05, -0.1, 0.85, 1.8, 2.75]) {
+    cylinder(body, 0.89, 0.89, 0.055, materials.brass, [x, 2.35, 0], [0, 0, Math.PI / 2], 32);
   }
   cylinder(body, 0.81, 0.81, 0.16, materials.brass, [3.33, 2.35, 0], [0, 0, Math.PI / 2], 32);
   cylinder(body, 0.74, 0.74, 0.12, materials.engineDark, [3.45, 2.35, 0], [0, 0, Math.PI / 2], 32);
-  cylinder(body, 0.23, 0.28, 1.05, materials.engineDark, [2.55, 3.18, 0], [0, 0, -0.08], 20);
-  cylinder(body, 0.31, 0.22, 0.15, materials.brass, [2.55, 3.72, 0], [0, 0, -0.08], 20);
+  cylinder(body, 0.79, 0.79, 0.055, materials.brass, [3.54, 2.35, 0], [0, 0, Math.PI / 2], 32);
+  cylinder(body, 0.24, 0.28, 1.05, materials.engineDark, [2.55, 3.18, 0], [0, 0, -0.08], 24);
+  cylinder(body, 0.31, 0.22, 0.15, materials.brass, [2.55, 3.72, 0], [0, 0, -0.08], 24);
+  cylinder(body, 0.36, 0.47, 0.56, materials.engine, [0.1, 3.02, 0], [0, 0, 0], 24);
+  cylinder(body, 0.37, 0.37, 0.08, materials.brass, [0.1, 3.33, 0], [0, 0, 0], 24);
+  const domeCap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), materials.engine);
+  domeCap.position.set(0.1, 3.3, 0);
+  body.add(domeCap);
   cylinder(body, 0.12, 0.14, 0.45, materials.brass, [0.72, 3.19, 0], [0, 0, 0], 16);
   cylinder(body, 0.13, 0.13, 0.4, materials.brass, [1.58, 3.18, 0], [0, 0, 0], 16);
+  for (const z of [-0.86, 0.86]) {
+    cylinder(body, 0.045, 0.045, 3.75, materials.brass, [0.95, 2.06, z], [0, 0, Math.PI / 2], 10);
+  }
+  for (const z of [-1.24, 1.24]) {
+    for (const x of [-3.3, -2.5, -1.7, -0.8, 0, 0.8, 1.6, 2.4, 3.2]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), materials.brass);
+      rivet.position.set(x, 1.25, z);
+      body.add(rivet);
+    }
+  }
+
+  // Cab glazing, brass edging and a railway nameplate.
   box(body, [1.95, 1.9, 2.35], materials.engine, [-2.7, 2.02, 0]);
   box(body, [2.15, 0.16, 2.48], materials.engineDark, [-2.7, 3.02, 0]);
-  box(body, [0.16, 1.15, 0.12], materials.brass, [-2.02, 2.3, 1.19]);
-  box(body, [0.16, 1.15, 0.12], materials.brass, [-3.34, 2.3, 1.19]);
-  box(body, [1.15, 0.14, 0.12], materials.brass, [-2.68, 2.85, 1.19]);
+  box(body, [1.78, 0.08, 0.05], materials.brass, [-2.7, 2.92, 1.2]);
+  box(body, [1.78, 0.08, 0.05], materials.brass, [-2.7, 1.65, 1.2]);
+  for (const z of [-1.2, 1.2]) {
+    box(body, [0.08, 1.28, 0.05], materials.brass, [-3.55, 2.28, z]);
+    box(body, [0.08, 1.28, 0.05], materials.brass, [-1.85, 2.28, z]);
+    box(body, [1.7, 0.92, 0.035], materials.window, [-2.7, 2.29, z]);
+    box(body, [0.05, 0.92, 0.04], materials.brass, [-2.7, 2.29, z]);
+    addTrainBadge(body, [-2.7, 1.35, z * 1.01], [0.92, 0.34], '1927');
+  }
 
   // Front lamp and buffers.
   cylinder(body, 0.24, 0.24, 0.22, materials.brass, [3.85, 2.45, 0], [0, 0, Math.PI / 2], 16);
@@ -236,20 +359,23 @@ function buildLocomotive() {
   const wheels = [];
   for (const x of [-2.2, -0.65, 1.05, 2.55]) {
     for (const z of [-1.22, 1.22]) {
-      const wheel = cylinder(body, 0.72, 0.72, 0.18, materials.wheel, [x, 0.86, z], [Math.PI / 2, 0, 0], 24);
-      wheels.push(wheel);
-      cylinder(body, 0.19, 0.19, 0.2, materials.brass, [x, 0.86, z * 1.08], [Math.PI / 2, 0, 0], 12);
-      for (let spoke = 0; spoke < 8; spoke += 1) {
-        const angle = (spoke / 8) * Math.PI * 2;
+      const wheel = new THREE.Group();
+      wheel.position.set(x, 0.86, z);
+      body.add(wheel);
+      cylinder(wheel, 0.72, 0.72, 0.18, materials.wheel, [0, 0, 0], [Math.PI / 2, 0, 0], 32);
+      cylinder(wheel, 0.2, 0.2, 0.2, materials.brass, [0, 0, Math.sign(z) * 0.13], [Math.PI / 2, 0, 0], 16);
+      for (let spoke = 0; spoke < 10; spoke += 1) {
+        const angle = (spoke / 10) * Math.PI * 2;
         const spokeMesh = box(
-          body,
-          [0.08, 0.62, 0.08],
-          materials.wheel,
-          [x + Math.sin(angle) * 0.31, 0.86 + Math.cos(angle) * 0.31, z],
+          wheel,
+          [0.075, 0.58, 0.075],
+          materials.brass,
+          [Math.sin(angle) * 0.31, Math.cos(angle) * 0.31, Math.sign(z) * 0.12],
           [0, 0, -angle],
         );
         spokeMesh.castShadow = false;
       }
+      wheels.push(wheel);
     }
   }
   const rods = [];
@@ -281,27 +407,57 @@ function buildCarriage(parent, x) {
   const carriage = new THREE.Group();
   carriage.position.x = x;
   parent.add(carriage);
-  box(carriage, [6.9, 2.35, 2.35], materials.red, [0, 2.05, 0]);
+  box(carriage, [6.9, 0.48, 2.35], materials.red, [0, 1.13, 0]);
+  box(carriage, [6.9, 0.34, 2.35], materials.red, [0, 2.98, 0]);
+  box(carriage, [0.24, 1.95, 2.35], materials.red, [-3.33, 2.05, 0]);
+  box(carriage, [0.24, 1.95, 2.35], materials.red, [3.33, 2.05, 0]);
   box(carriage, [7.05, 0.16, 2.42], materials.engineDark, [0, 3.25, 0]);
   box(carriage, [7.05, 0.12, 2.42], materials.brass, [0, 0.88, 0]);
   for (const z of [-1.2, 1.2]) {
-    box(carriage, [6.8, 0.055, 0.055], materials.brass, [0, 3.03, z]);
-    box(carriage, [6.8, 0.045, 0.055], materials.brass, [0, 1.06, z]);
-    for (const x of [-1.65, 0, 1.65]) {
-      box(carriage, [0.045, 0.7, 0.055], materials.brass, [x, 1.55, z]);
+    for (const y of [1.47, 3.08]) {
+      box(carriage, [6.75, 0.055, 0.055], materials.brass, [0, y, z]);
     }
   }
+  const windowPositions = [-2.45, -0.82, 0.82, 2.45];
+  for (const z of [-1.19, 1.19]) {
+    for (const wx of windowPositions) {
+      box(carriage, [0.76, 1.12, 0.035], materials.window, [wx, 2.27, z]);
+      for (const offset of [-0.43, 0.43]) {
+        box(carriage, [0.055, 1.24, 0.06], materials.brass, [wx + offset, 2.27, z * 1.015]);
+        box(carriage, [0.12, 0.98, 0.07], materials.red, [wx + offset, 2.27, z * 0.91]);
+        box(carriage, [0.17, 0.06, 0.075], materials.brass, [wx + offset, 2.03, z * 0.93]);
+      }
+      for (const y of [1.65, 2.89]) {
+        box(carriage, [0.91, 0.055, 0.06], materials.brass, [wx, y, z * 1.015]);
+      }
+      box(carriage, [0.035, 1.02, 0.04], materials.engineDark, [wx, 2.27, z * 1.03]);
+      box(carriage, [0.72, 0.035, 0.04], materials.engineDark, [wx, 2.27, z * 1.03]);
+    }
+  }
+  box(carriage, [6.65, 0.16, 2.1], materials.engineDark, [0, 1.48, 0]);
+  for (const seatX of [-2.4, -0.8, 0.8, 2.4]) {
+    for (const side of [-1, 1]) {
+      const seatZ = side * 0.43;
+      box(carriage, [0.92, 0.22, 0.76], materials.upholstery, [seatX, 1.66, seatZ]);
+      box(carriage, [0.92, 0.72, 0.2], materials.upholstery, [seatX, 2.08, side * 0.78]);
+      box(carriage, [0.98, 0.07, 0.82], materials.brass, [seatX, 1.52, seatZ]);
+    }
+  }
+  for (const z of [-1.2, 1.2]) {
+    box(carriage, [6.8, 0.045, 0.055], materials.brass, [0, 1.06, z]);
+    const coachLamp = new THREE.PointLight('#ffbb70', 3.5, 6, 2);
+    coachLamp.position.set(0, 2.55, z * 0.58);
+    carriage.add(coachLamp);
+  }
+  for (const wx of [-1.65, 0, 1.65]) {
+    box(carriage, [0.045, 0.7, 0.055], materials.brass, [wx, 1.55, 1.2]);
+    box(carriage, [0.045, 0.7, 0.055], materials.brass, [wx, 1.55, -1.2]);
+  }
+  addTrainBadge(carriage, [0, 2.96, 1.22], [1.05, 0.3], 'FIRST CLASS');
   for (const wx of [-2.4, 2.4]) {
     for (const z of [-1.22, 1.22]) {
       cylinder(carriage, 0.64, 0.64, 0.17, materials.wheel, [wx, 0.72, z], [Math.PI / 2, 0, 0], 20);
     }
-  }
-  for (const wx of [-2.45, -0.85, 0.85, 2.45]) {
-    const windowFrame = new THREE.MeshStandardMaterial({ color: '#c58a43', metalness: 0.55 });
-    box(carriage, [0.86, 1.05, 0.1], windowFrame, [wx, 2.3, 1.19]);
-    box(carriage, [0.66, 0.86, 0.08], materials.glass, [wx, 2.3, 1.25]);
-    box(carriage, [0.045, 0.86, 0.035], materials.engineDark, [wx, 2.3, 1.3]);
-    box(carriage, [0.66, 0.04, 0.035], materials.engineDark, [wx, 2.3, 1.3]);
   }
 }
 
@@ -331,30 +487,35 @@ scene.add(ballast);
 
 // Distant, layered hills are simple hand-shaped silhouettes.
 const hillMaterials = [];
-function makeHill(color, z, y, scale, seed) {
+function makeHill(color, z, y, scale, seed, paletteIndex) {
   const shape = new THREE.Shape();
-  shape.moveTo(-260, -8);
-  shape.lineTo(-260, 12 + Math.sin(seed) * 4);
-  for (let x = -260; x <= 260; x += 16) {
-    const h = y + Math.sin(x * 0.019 + seed) * 5 + Math.sin(x * 0.047 + seed * 1.4) * 2.5;
+  shape.moveTo(-260, -12);
+  for (let x = -260; x <= 260; x += 4) {
+    const h = y
+      + Math.sin(x * 0.014 + seed) * 8
+      + Math.sin(x * 0.05 + seed * 1.4) * 4
+      + Math.sin(x * 0.13 + seed * 0.71) * 1.6
+      + Math.sin(x * 0.29 + seed * 0.5) * 0.5;
     shape.lineTo(x, h);
   }
-  shape.lineTo(260, -8);
+  shape.lineTo(260, -12);
   shape.closePath();
   const material = new THREE.MeshStandardMaterial({
     color,
     roughness: 1,
     side: THREE.DoubleSide,
   });
-  hillMaterials.push(material);
+  hillMaterials.push({ material, paletteIndex });
   const hill = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
   hill.position.set(0, -1, z);
   hill.scale.setScalar(scale);
   scene.add(hill);
 }
-makeHill('#688363', -75, 4, 1.1, 2.2);
-makeHill('#536d59', -54, 2, 0.9, 5.1);
-makeHill('#3d554b', -39, 0, 0.78, 8.3);
+makeHill('#688363', -110, 9, 1.15, 2.2, 1);
+makeHill('#536d59', -88, 6, 1.02, 5.1, 2);
+makeHill('#738066', -70, 5, 0.94, 8.3, 1);
+makeHill('#536d59', -54, 2, 0.9, 11.7, 2);
+makeHill('#3d554b', -39, 0, 0.78, 14.3, 3);
 
 // Forest uses instancing so the large landscape stays inexpensive to render.
 function makeInstanced(geometry, material, count) {
@@ -366,7 +527,7 @@ function makeInstanced(geometry, material, count) {
   return mesh;
 }
 
-const treeCount = 150;
+const treeCount = 360;
 const coniferCount = Math.floor(treeCount * 0.4);
 const trees = [];
 const trunkMesh = makeInstanced(
@@ -375,7 +536,7 @@ const trunkMesh = makeInstanced(
   treeCount,
 );
 const crownMesh = makeInstanced(
-  new THREE.IcosahedronGeometry(1, 1),
+  new THREE.IcosahedronGeometry(1, 2),
   new THREE.MeshStandardMaterial({ color: '#526d4d', roughness: 1, flatShading: true }),
   treeCount - coniferCount,
 );
@@ -387,9 +548,9 @@ const crownMesh2 = makeInstanced(
 for (let i = 0; i < treeCount; i += 1) {
   trees.push({
     x: (Math.random() - 0.5) * 230,
-    z: -20 - Math.random() * 45,
-    height: 2.8 + Math.random() * 3,
-    width: 0.75 + Math.random() * 0.9,
+    z: -13 - Math.random() * 68,
+    height: 3.2 + Math.random() * 3.8,
+    width: 0.8 + Math.random() * 1.05,
     phase: Math.random() * Math.PI * 2,
     conifer: i < Math.floor(treeCount * 0.4),
   });
@@ -435,10 +596,10 @@ const grassMeshes = grassColors.map((color) => makeInstanced(
   grassCount,
 ));
 const landscapeStops = [
-  { progress: 0, colors: ['#607b4e', '#71866a', '#5c755f', '#4b6556', '#58794d', '#405f48', '#98a45e', '#b0aa66', '#81945a', '#a88d55', '#b49a5d'] },
-  { progress: 0.36, colors: ['#72804f', '#788464', '#68745a', '#53604a', '#5c724b', '#455e47', '#99985a', '#afa061', '#829057', '#a38a50', '#a99659'] },
-  { progress: 0.7, colors: ['#69634b', '#74695c', '#625a52', '#4e4b46', '#52624b', '#3d5244', '#86734b', '#99804c', '#776a43', '#8e7042', '#9d8250'] },
-  { progress: 1, colors: ['#303843', '#373b4a', '#30343e', '#292e38', '#293b3b', '#243438', '#454638', '#534837', '#383f36', '#4b3b33', '#55453a'] },
+  { progress: 0, colors: ['#607b4e', '#71866a', '#5c755f', '#4b6556', '#58794d', '#405f48', '#98a45e', '#b0aa66', '#81945a', '#a88d55', '#b49a5d', '#c2a049', '#d0b152', '#a78636'] },
+  { progress: 0.36, colors: ['#72804f', '#788464', '#68745a', '#53604a', '#5c724b', '#455e47', '#99985a', '#afa061', '#829057', '#a38a50', '#a99659', '#ccb050', '#ddc05e', '#ae913e'] },
+  { progress: 0.7, colors: ['#69634b', '#74695c', '#625a52', '#4e4b46', '#52624b', '#3d5244', '#86734b', '#99804c', '#776a43', '#8e7042', '#9d8250', '#947347', '#a8864b', '#80613a'] },
+  { progress: 1, colors: ['#303843', '#373b4a', '#30343e', '#292e38', '#293b3b', '#243438', '#454638', '#534837', '#383f36', '#4b3b33', '#55453a', '#4a493d', '#565044', '#413b35'] },
 ];
 const grass = [];
 for (let i = 0; i < grassCount; i += 1) {
@@ -449,6 +610,64 @@ for (let i = 0; i < grassCount; i += 1) {
     rotation: Math.random() * Math.PI,
     sway: Math.random() * Math.PI * 2,
     type: Math.floor(Math.random() * grassMeshes.length),
+  });
+}
+
+const cropCount = 8500;
+const cropColors = ['#c5a348', '#d2b45a', '#a88a3d'];
+function makeFieldPlantGeometry() {
+  const positions = [];
+  const addTriangle = (a, b, c) => positions.push(...a, ...b, ...c);
+  for (let leaf = 0; leaf < 5; leaf += 1) {
+    const angle = (leaf / 5) * Math.PI * 2;
+    const direction = new THREE.Vector2(Math.cos(angle), Math.sin(angle));
+    const side = new THREE.Vector2(-direction.y, direction.x);
+    const point = (distance, height, widthOffset) => [
+      direction.x * distance + side.x * widthOffset,
+      height,
+      direction.y * distance + side.y * widthOffset,
+    ];
+    const baseLeft = point(0, 0.04, -0.07);
+    const baseRight = point(0, 0.04, 0.07);
+    const middleLeft = point(0.12, 0.48, -0.045);
+    const middleRight = point(0.12, 0.48, 0.045);
+    const tip = point(0.31, 0.96, 0);
+    addTriangle(baseLeft, middleLeft, middleRight);
+    addTriangle(baseLeft, middleRight, baseRight);
+    addTriangle(middleLeft, tip, middleRight);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+const fieldPlantGeometry = makeFieldPlantGeometry();
+const cropMeshes = cropColors.map((color) => {
+  const mesh = makeInstanced(
+    fieldPlantGeometry,
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: 1,
+      flatShading: true,
+      side: THREE.DoubleSide,
+    }),
+    cropCount,
+  );
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  return mesh;
+});
+const crops = [];
+for (let i = 0; i < cropCount; i += 1) {
+  crops.push({
+    x: (Math.random() - 0.5) * 220,
+    z: Math.random() < 0.72
+      ? 3.2 + Math.random() * 14
+      : -3.2 - Math.random() * 10,
+    height: 0.65 + Math.random() * 1.15,
+    rotation: Math.random() * Math.PI,
+    sway: Math.random() * Math.PI * 2,
+    type: Math.floor(Math.random() * cropMeshes.length),
   });
 }
 
@@ -614,10 +833,11 @@ function updateJourney(progress) {
 
   const landscapeColors = interpolateStops(landscapeStops, progress);
   groundMaterial.color.copy(landscapeColors[0]);
-  hillMaterials.forEach((material, index) => material.color.copy(landscapeColors[index + 1]));
+  hillMaterials.forEach(({ material, paletteIndex }) => material.color.copy(landscapeColors[paletteIndex]));
   crownMesh.material.color.copy(landscapeColors[4]);
   crownMesh2.material.color.copy(landscapeColors[5]);
   grassMeshes.forEach((mesh, index) => mesh.material.color.copy(landscapeColors[index + 6]));
+  cropMeshes.forEach((mesh, index) => mesh.material.color.copy(landscapeColors[index + 11]));
 }
 
 function setCameraMode() {
@@ -692,6 +912,22 @@ function updateInstancedScenery(time) {
     }
     mesh.instanceMatrix.needsUpdate = true;
   }
+
+  for (const [type, mesh] of cropMeshes.entries()) {
+    let index = 0;
+    for (const crop of crops) {
+      if (crop.type !== type) continue;
+      const x = THREE.MathUtils.euclideanModulo(crop.x - travelled, 220) - 110;
+      const sway = Math.sin(time * 1.2 + crop.sway) * 0.035;
+      dummy.position.set(x, crop.height * 0.48, crop.z);
+      dummy.rotation.set(sway, crop.rotation, 0);
+      dummy.scale.set(1, crop.height, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+      index += 1;
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
 }
 
 function emitSmoke() {
@@ -738,9 +974,9 @@ function updateCamera(dt) {
     position = new THREE.Vector3(-1.85, 3.1, 0);
     target.set(10, 3.1, 0);
   } else {
-    const distance = Math.max(31, 17 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
-    position = new THREE.Vector3(1.1, 5.4, distance);
-    target.set(0, 1.9, 0);
+    const distance = Math.max(22, 12 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+    position = new THREE.Vector3(-4.3, 5.4, distance);
+    target.set(-5.4, 1.9, 0);
   }
   const direction = position.clone().sub(target);
   const spherical = new THREE.Spherical().setFromVector3(direction);
