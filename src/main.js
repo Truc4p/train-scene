@@ -13,7 +13,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#a9d0df');
-scene.fog = new THREE.FogExp2('#a9d0df', 0.0045);
+scene.fog = new THREE.FogExp2('#a9d0df', 0.008);
 
 const skyStops = [
   { progress: 0, colors: ['#78b4d2', '#b6dce5', '#f8d5a5', '#94bbc3'] },
@@ -27,17 +27,24 @@ const skyCanvas = document.createElement('canvas');
 skyCanvas.width = 2048;
 skyCanvas.height = 1024;
 const skyContext = skyCanvas.getContext('2d');
-const skyClouds = Array.from({ length: 38 }, () => ({
+const skyClouds = Array.from({ length: 52 }, () => ({
   x: Math.random() * skyCanvas.width,
-  y: skyCanvas.height * (0.31 + Math.random() * 0.18),
-  width: 150 + Math.random() * 390,
-  height: 24 + Math.random() * 58,
-  opacity: 0.055 + Math.random() * 0.085,
+  y: skyCanvas.height * (0.3 + Math.random() * 0.2),
+  width: 180 + Math.random() * 410,
+  height: 30 + Math.random() * 70,
+  opacity: 0.16 + Math.random() * 0.14,
   puffs: Array.from({ length: 5 + Math.floor(Math.random() * 6) }, () => ({
     x: Math.random() * 2 - 1,
     y: Math.random() * 0.6 - 0.3,
     scale: 0.28 + Math.random() * 0.5,
   })),
+}));
+const skyCirrus = Array.from({ length: 34 }, () => ({
+  x: Math.random() * skyCanvas.width,
+  y: skyCanvas.height * (0.18 + Math.random() * 0.25),
+  width: 120 + Math.random() * 420,
+  curve: (Math.random() - 0.5) * 28,
+  opacity: 0.035 + Math.random() * 0.055,
 }));
 const skyStars = Array.from({ length: 150 }, () => ({
   x: Math.random() * skyCanvas.width,
@@ -102,6 +109,29 @@ function paintSky(progress) {
   }
   skyContext.restore();
 
+  const cirrusLight = 1 - THREE.MathUtils.smoothstep(progress, 0.73, 1) * 0.8;
+  skyContext.save();
+  skyContext.filter = 'blur(2px)';
+  for (const streak of skyCirrus) {
+    const gradient = skyContext.createLinearGradient(streak.x, streak.y, streak.x + streak.width, streak.y);
+    gradient.addColorStop(0, 'rgba(255, 242, 222, 0)');
+    gradient.addColorStop(0.35, `rgba(255, 242, 222, ${streak.opacity * cirrusLight})`);
+    gradient.addColorStop(0.72, `rgba(255, 242, 222, ${streak.opacity * cirrusLight * 0.7})`);
+    gradient.addColorStop(1, 'rgba(255, 242, 222, 0)');
+    skyContext.beginPath();
+    skyContext.moveTo(streak.x, streak.y);
+    skyContext.quadraticCurveTo(
+      streak.x + streak.width * 0.5,
+      streak.y + streak.curve,
+      streak.x + streak.width,
+      streak.y + streak.curve * 0.25,
+    );
+    skyContext.strokeStyle = gradient;
+    skyContext.lineWidth = 1.2 + streak.opacity * 12;
+    skyContext.stroke();
+  }
+  skyContext.restore();
+
   const starsVisible = THREE.MathUtils.smoothstep(progress, 0.72, 0.96);
   for (const star of skyStars) {
     skyContext.beginPath();
@@ -115,6 +145,37 @@ function paintSky(progress) {
 const skyTexture = new THREE.CanvasTexture(skyCanvas);
 skyTexture.colorSpace = THREE.SRGBColorSpace;
 paintSky(0);
+
+function makeSunGlowTexture() {
+  const size = 256;
+  const sunCanvas = document.createElement('canvas');
+  sunCanvas.width = size;
+  sunCanvas.height = size;
+  const context = sunCanvas.getContext('2d');
+  const glow = context.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  glow.addColorStop(0, 'rgba(255, 249, 226, 1)');
+  glow.addColorStop(0.13, 'rgba(255, 228, 172, 0.92)');
+  glow.addColorStop(0.38, 'rgba(255, 199, 125, 0.3)');
+  glow.addColorStop(1, 'rgba(255, 175, 105, 0)');
+  context.fillStyle = glow;
+  context.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(sunCanvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const sunGlowMaterial = new THREE.SpriteMaterial({
+  map: makeSunGlowTexture(),
+  color: '#fff2d6',
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+  fog: false,
+  toneMapped: false,
+});
+const sunGlow = new THREE.Sprite(sunGlowMaterial);
+sunGlow.scale.set(34, 34, 1);
+scene.add(sunGlow);
 
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(420, 48, 32),
@@ -230,10 +291,24 @@ const groundMaterial = new THREE.MeshStandardMaterial({
   map: makeMeadowTexture(),
   roughness: 1,
 });
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(1200, 300),
-  groundMaterial,
-);
+function terrainHeight(x, z) {
+  const blend = THREE.MathUtils.smoothstep(Math.abs(z), 4, 30);
+  const rolling =
+    Math.sin(x * 0.009 + z * 0.035) * 2.1
+    + Math.sin(x * 0.023 - z * 0.071) * 0.9
+    + Math.cos(z * 0.11 + x * 0.004) * 0.4;
+  return blend * rolling;
+}
+
+const groundGeometry = new THREE.PlaneGeometry(1200, 300, 240, 80);
+const groundPositions = groundGeometry.attributes.position;
+for (let vertex = 0; vertex < groundPositions.count; vertex += 1) {
+  const x = groundPositions.getX(vertex);
+  const z = -groundPositions.getY(vertex) - 30;
+  groundPositions.setZ(vertex, terrainHeight(x, z));
+}
+groundGeometry.computeVertexNormals();
+const ground = new THREE.Mesh(groundGeometry, groundMaterial);
 ground.rotation.x = -Math.PI / 2;
 ground.position.set(0, -0.07, -30);
 ground.receiveShadow = true;
@@ -527,32 +602,87 @@ function makeInstanced(geometry, material, count) {
   return mesh;
 }
 
-const treeCount = 360;
+const treeCount = 1200;
 const coniferCount = Math.floor(treeCount * 0.4);
 const trees = [];
 const trunkMesh = makeInstanced(
-  new THREE.CylinderGeometry(0.12, 0.24, 2.1, 7),
+  new THREE.CylinderGeometry(0.08, 0.19, 2.1, 9),
   new THREE.MeshStandardMaterial({ color: '#302a2b', roughness: 1 }),
   treeCount,
 );
-const crownMesh = makeInstanced(
+const branches = makeInstanced(
+  new THREE.CylinderGeometry(0.035, 0.11, 1, 7),
+  new THREE.MeshStandardMaterial({ color: '#493b30', roughness: 1 }),
+  treeCount * 3,
+);
+function makeLeafTexture() {
+  const size = 512;
+  const leafCanvas = document.createElement('canvas');
+  leafCanvas.width = size;
+  leafCanvas.height = size;
+  const context = leafCanvas.getContext('2d');
+  context.fillStyle = '#dedede';
+  context.fillRect(0, 0, size, size);
+  for (let leaf = 0; leaf < 2600; leaf += 1) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const shade = 125 + Math.floor(Math.random() * 126);
+    const length = 2 + Math.random() * 8;
+    context.save();
+    context.translate(x, y);
+    context.rotate(Math.random() * Math.PI);
+    context.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${0.38 + Math.random() * 0.52})`;
+    context.beginPath();
+    context.ellipse(0, 0, length, length * (0.25 + Math.random() * 0.22), 0, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+  const texture = new THREE.CanvasTexture(leafCanvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return texture;
+}
+const foliageTexture = makeLeafTexture();
+const leafMeshes = ['#526d4d', '#68804c', '#405a3d'].map((color) => makeInstanced(
   new THREE.IcosahedronGeometry(1, 2),
-  new THREE.MeshStandardMaterial({ color: '#526d4d', roughness: 1, flatShading: true }),
-  treeCount - coniferCount,
-);
-const crownMesh2 = makeInstanced(
-  new THREE.ConeGeometry(1, 2.6, 7),
-  new THREE.MeshStandardMaterial({ color: '#3e5a48', roughness: 1, flatShading: true }),
+  new THREE.MeshStandardMaterial({
+    color,
+    map: foliageTexture,
+    roughness: 0.95,
+  }),
+  (treeCount - coniferCount) * 15,
+));
+const coniferMeshes = Array.from({ length: 4 }, (_, tier) => makeInstanced(
+  new THREE.ConeGeometry(1, 1, 9, 1),
+  new THREE.MeshStandardMaterial({
+    color: tier % 2 ? '#3d5845' : '#49634a',
+    roughness: 0.98,
+  }),
   coniferCount,
-);
+));
 for (let i = 0; i < treeCount; i += 1) {
+  const conifer = i < coniferCount;
   trees.push({
     x: (Math.random() - 0.5) * 230,
     z: -13 - Math.random() * 68,
     height: 3.2 + Math.random() * 3.8,
     width: 0.8 + Math.random() * 1.05,
     phase: Math.random() * Math.PI * 2,
-    conifer: i < Math.floor(treeCount * 0.4),
+    conifer,
+    branches: Array.from({ length: 3 }, (_, branch) => ({
+      angle: Math.random() * Math.PI * 2,
+      height: 0.28 + branch * 0.16 + Math.random() * 0.08,
+      length: 0.35 + Math.random() * 0.3,
+    })),
+    leafClusters: conifer ? [] : Array.from({ length: 15 }, () => ({
+      x: (Math.random() - 0.5) * 0.68,
+      y: (Math.random() - 0.5) * 0.24,
+      z: (Math.random() - 0.5) * 0.68,
+      size: 0.52 + Math.random() * 0.26,
+      tone: Math.floor(Math.random() * 3),
+    })),
   });
 }
 sun.castShadow = true;
@@ -613,28 +743,62 @@ for (let i = 0; i < grassCount; i += 1) {
   });
 }
 
-const cropCount = 8500;
+const cropCount = 18000;
 const cropColors = ['#c5a348', '#d2b45a', '#a88a3d'];
 function makeFieldPlantGeometry() {
   const positions = [];
   const addTriangle = (a, b, c) => positions.push(...a, ...b, ...c);
-  for (let leaf = 0; leaf < 5; leaf += 1) {
-    const angle = (leaf / 5) * Math.PI * 2;
+  const addBlade = (angle, height, length, width, offsetX, offsetZ) => {
     const direction = new THREE.Vector2(Math.cos(angle), Math.sin(angle));
     const side = new THREE.Vector2(-direction.y, direction.x);
-    const point = (distance, height, widthOffset) => [
-      direction.x * distance + side.x * widthOffset,
-      height,
-      direction.y * distance + side.y * widthOffset,
+    const point = (distance, y, widthOffset) => [
+      offsetX + direction.x * distance + side.x * widthOffset,
+      y,
+      offsetZ + direction.y * distance + side.y * widthOffset,
     ];
-    const baseLeft = point(0, 0.04, -0.07);
-    const baseRight = point(0, 0.04, 0.07);
-    const middleLeft = point(0.12, 0.48, -0.045);
-    const middleRight = point(0.12, 0.48, 0.045);
-    const tip = point(0.31, 0.96, 0);
-    addTriangle(baseLeft, middleLeft, middleRight);
-    addTriangle(baseLeft, middleRight, baseRight);
+    const base = point(0, 0.06, 0);
+    const middleLeft = point(length * 0.42, height * 0.55, -width);
+    const middleRight = point(length * 0.42, height * 0.55, width);
+    const tip = point(length, height, 0);
+    addTriangle(base, middleLeft, middleRight);
     addTriangle(middleLeft, tip, middleRight);
+  };
+  const stalkOffsets = [[-0.1, -0.07], [0.09, -0.09], [-0.08, 0.1], [0.11, 0.09]];
+  for (const [stalk, [offsetX, offsetZ]] of stalkOffsets.entries()) {
+    const heightScale = 0.76 + (stalk % 3) * 0.11;
+    for (let leaf = 0; leaf < 4; leaf += 1) {
+      addBlade(
+        (leaf / 4) * Math.PI * 2 + stalk * 0.47,
+        (0.48 + (leaf % 2) * 0.12) * heightScale,
+        0.1 + (leaf % 2) * 0.045,
+        0.026,
+        offsetX,
+        offsetZ,
+      );
+    }
+
+    addTriangle(
+      [offsetX - 0.012, 0.02, offsetZ],
+      [offsetX + 0.012, 0.02, offsetZ],
+      [offsetX + 0.006, heightScale * 0.98, offsetZ],
+    );
+    addTriangle(
+      [offsetX + 0.012, 0.02, offsetZ],
+      [offsetX - 0.012, 0.02, offsetZ],
+      [offsetX - 0.006, heightScale * 0.98, offsetZ],
+    );
+    for (let grain = 0; grain < 7; grain += 1) {
+      const y = heightScale * (0.66 + grain * 0.042);
+      const angle = grain * 2.4 + stalk;
+      const direction = new THREE.Vector2(Math.cos(angle), Math.sin(angle));
+      const side = new THREE.Vector2(-direction.y, direction.x);
+      const base = [offsetX, y, offsetZ];
+      const tip = [offsetX + direction.x * 0.075, y - 0.035, offsetZ + direction.y * 0.075];
+      const left = [offsetX + side.x * 0.018, y - 0.015, offsetZ + side.y * 0.018];
+      const right = [offsetX - side.x * 0.018, y - 0.015, offsetZ - side.y * 0.018];
+      addTriangle(base, left, tip);
+      addTriangle(base, tip, right);
+    }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -657,9 +821,9 @@ const cropMeshes = cropColors.map((color) => {
   mesh.receiveShadow = false;
   return mesh;
 });
-const crops = [];
+const cropsByType = cropColors.map(() => []);
 for (let i = 0; i < cropCount; i += 1) {
-  crops.push({
+  const crop = {
     x: (Math.random() - 0.5) * 220,
     z: Math.random() < 0.72
       ? 3.2 + Math.random() * 14
@@ -668,7 +832,8 @@ for (let i = 0; i < cropCount; i += 1) {
     rotation: Math.random() * Math.PI,
     sway: Math.random() * Math.PI * 2,
     type: Math.floor(Math.random() * cropMeshes.length),
-  });
+  };
+  cropsByType[crop.type].push(crop);
 }
 
 function makeSmokeTexture() {
@@ -743,10 +908,10 @@ const daylightStops = [
   { progress: 1, value: 0.1 },
 ];
 const fogDensityStops = [
-  { progress: 0, value: 0.0045 },
-  { progress: 0.5, value: 0.004 },
-  { progress: 0.78, value: 0.0055 },
-  { progress: 1, value: 0.007 },
+  { progress: 0, value: 0.008 },
+  { progress: 0.5, value: 0.0065 },
+  { progress: 0.78, value: 0.008 },
+  { progress: 1, value: 0.009 },
 ];
 let lastJourneyUpdate = -1;
 
@@ -823,6 +988,12 @@ function updateJourney(progress) {
   scene.fog.color.copy(interpolateStops(fogStops, progress)[0]);
   scene.fog.density = interpolateStops(fogDensityStops, progress);
   paintSky(progress);
+  sunGlow.position.set(
+    -52 + progress * 115,
+    31 + Math.sin(progress * Math.PI) * 13,
+    -190,
+  );
+  sunGlow.material.opacity = 0.88 * (1 - THREE.MathUtils.smoothstep(progress, 0.73, 0.94));
 
   const daylight = interpolateStops(daylightStops, progress);
   hemi.intensity = 0.28 + daylight * 1.3;
@@ -834,8 +1005,18 @@ function updateJourney(progress) {
   const landscapeColors = interpolateStops(landscapeStops, progress);
   groundMaterial.color.copy(landscapeColors[0]);
   hillMaterials.forEach(({ material, paletteIndex }) => material.color.copy(landscapeColors[paletteIndex]));
-  crownMesh.material.color.copy(landscapeColors[4]);
-  crownMesh2.material.color.copy(landscapeColors[5]);
+  const goldenLight = THREE.MathUtils.smoothstep(progress, 0.5, 0.76)
+    * (1 - THREE.MathUtils.smoothstep(progress, 0.84, 0.97));
+  const foliage = landscapeColors[4].clone().lerp(new THREE.Color('#a97838'), goldenLight * 0.48);
+  leafMeshes[0].material.color.copy(foliage);
+  leafMeshes[1].material.color.copy(foliage).lerp(new THREE.Color('#d2a64e'), 0.1);
+  leafMeshes[2].material.color.copy(foliage).lerp(new THREE.Color('#26382c'), 0.16);
+  coniferMeshes.forEach((mesh, index) => {
+    mesh.material.color.copy(landscapeColors[5]).lerp(
+      new THREE.Color(index % 2 ? '#263d32' : '#71804a'),
+      index % 2 ? 0.18 : 0.12,
+    );
+  });
   grassMeshes.forEach((mesh, index) => mesh.material.color.copy(landscapeColors[index + 6]));
   cropMeshes.forEach((mesh, index) => mesh.material.color.copy(landscapeColors[index + 11]));
 }
@@ -845,31 +1026,74 @@ function setCameraMode() {
 }
 
 function updateInstancedScenery(time) {
-  let crownIndex = 0;
-  let broadleafIndex = 0;
+  const leafIndices = [0, 0, 0];
+  const coniferIndices = [0, 0, 0, 0];
+  let branchIndex = 0;
   for (const [treeIndex, tree] of trees.entries()) {
     const x = THREE.MathUtils.euclideanModulo(tree.x - travelled, 230) - 115;
-    dummy.position.set(x, tree.height * 0.5, tree.z);
+    const rootY = terrainHeight(x, tree.z) - 0.07;
+    dummy.position.set(x, rootY + tree.height * 0.5, tree.z);
     dummy.rotation.set(0, tree.phase, 0);
-    dummy.scale.set(tree.width * 0.55, tree.height / 2.1, tree.width * 0.55);
+    dummy.scale.set(0.42 + tree.width * 0.09, tree.height / 2.1, 0.42 + tree.width * 0.09);
     dummy.updateMatrix();
     trunkMesh.setMatrixAt(treeIndex, dummy.matrix);
 
-    dummy.position.set(x, tree.height * 1.12, tree.z);
-    dummy.rotation.set(0, tree.phase, 0);
-    dummy.scale.set(tree.width, tree.height * 0.43, tree.width * 0.88);
-    dummy.updateMatrix();
+    for (const branch of tree.branches) {
+      const direction = new THREE.Vector3(
+        Math.cos(branch.angle) * branch.length * tree.width,
+        branch.length * tree.height * 0.52,
+        Math.sin(branch.angle) * branch.length * tree.width,
+      );
+      const start = new THREE.Vector3(
+        x,
+        rootY + tree.height * branch.height,
+        tree.z,
+      );
+      dummy.position.copy(start).addScaledVector(direction, 0.5);
+      dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
+      dummy.scale.set(0.7, direction.length(), 0.7);
+      dummy.updateMatrix();
+      branches.setMatrixAt(branchIndex, dummy.matrix);
+      branchIndex += 1;
+    }
+
     if (tree.conifer) {
-      crownMesh2.setMatrixAt(crownIndex, dummy.matrix);
-      crownIndex += 1;
+      for (let tier = 0; tier < coniferMeshes.length; tier += 1) {
+        dummy.position.set(
+          x,
+          rootY + tree.height * (0.53 + tier * 0.135),
+          tree.z,
+        );
+        dummy.rotation.set(0, tree.phase, 0);
+        const spread = 1.12 - tier * 0.18;
+        dummy.scale.set(tree.width * spread, tree.height * 0.34, tree.width * spread);
+        dummy.updateMatrix();
+        coniferMeshes[tier].setMatrixAt(coniferIndices[tier], dummy.matrix);
+        coniferIndices[tier] += 1;
+      }
     } else {
-      crownMesh.setMatrixAt(broadleafIndex, dummy.matrix);
-      broadleafIndex += 1;
+      for (const cluster of tree.leafClusters) {
+        dummy.position.set(
+          x + cluster.x * tree.width,
+          rootY + tree.height * (0.79 + cluster.y * 0.34),
+          tree.z + cluster.z * tree.width,
+        );
+        dummy.rotation.set(cluster.z * 0.5, tree.phase, cluster.x * 0.25);
+        dummy.scale.set(
+          tree.width * cluster.size,
+          tree.height * (0.12 + cluster.size * 0.045),
+          tree.width * cluster.size * 0.92,
+        );
+        dummy.updateMatrix();
+        leafMeshes[cluster.tone].setMatrixAt(leafIndices[cluster.tone], dummy.matrix);
+        leafIndices[cluster.tone] += 1;
+      }
     }
   }
   trunkMesh.instanceMatrix.needsUpdate = true;
-  crownMesh.instanceMatrix.needsUpdate = true;
-  crownMesh2.instanceMatrix.needsUpdate = true;
+  branches.instanceMatrix.needsUpdate = true;
+  leafMeshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
+  coniferMeshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
 
   poles.forEach((pole, i) => {
     const x = THREE.MathUtils.euclideanModulo(pole.x - travelled, 230) - 115;
@@ -903,7 +1127,7 @@ function updateInstancedScenery(time) {
       if (blade.type !== type) continue;
       const x = THREE.MathUtils.euclideanModulo(blade.x - travelled, 220) - 110;
       const sway = Math.sin(time * 1.7 + blade.sway) * 0.08;
-      dummy.position.set(x, blade.height * 0.45, blade.z);
+      dummy.position.set(x, terrainHeight(x, blade.z) - 0.07 + blade.height * 0.45, blade.z);
       dummy.rotation.set(sway, blade.rotation, 0);
       dummy.scale.set(1, blade.height, 1);
       dummy.updateMatrix();
@@ -915,11 +1139,10 @@ function updateInstancedScenery(time) {
 
   for (const [type, mesh] of cropMeshes.entries()) {
     let index = 0;
-    for (const crop of crops) {
-      if (crop.type !== type) continue;
+    for (const crop of cropsByType[type]) {
       const x = THREE.MathUtils.euclideanModulo(crop.x - travelled, 220) - 110;
       const sway = Math.sin(time * 1.2 + crop.sway) * 0.035;
-      dummy.position.set(x, crop.height * 0.48, crop.z);
+      dummy.position.set(x, terrainHeight(x, crop.z) - 0.065, crop.z);
       dummy.rotation.set(sway, crop.rotation, 0);
       dummy.scale.set(1, crop.height, 1);
       dummy.updateMatrix();
