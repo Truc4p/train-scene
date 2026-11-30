@@ -1161,23 +1161,41 @@ sun.shadow.radius = 3;
 
 // Telegraph poles and their fine wires add scale and a stronger sense of travel.
 const poleCount = 24;
+const poleSpacing = 24;
+const poleLoopLength = poleCount * poleSpacing;
+const poleHeight = 6.4;
+const poleZ = -7.5;
+const wireOffsets = [-0.55, 0, 0.55];
+const wirePointCount = 9;
+const poleGroundHeights = new Float32Array(poleCount);
 const poles = [];
 const poleMaterial = new THREE.MeshStandardMaterial({ color: '#503728', roughness: 0.88 });
-const poleMesh = makeInstanced(new THREE.CylinderGeometry(0.08, 0.12, 6.4, 8), poleMaterial, poleCount);
-const crossbarMesh = makeInstanced(new THREE.BoxGeometry(1.7, 0.13, 0.16), poleMaterial, poleCount);
-for (let i = 0; i < poleCount; i += 1) poles.push({ x: -110 + i * 9.5 });
-for (let wire = 0; wire < 3; wire += 1) {
-  const points = [];
-  for (let i = 0; i <= 160; i += 1) {
-    const x = -150 + i * 1.9;
-    const sag = Math.sin((i / 160) * Math.PI * 24) * 0.16;
-    points.push(new THREE.Vector3(x, 6.3 - wire * 0.34 + sag, -7.5 - wire * 0.28));
+const poleMesh = makeInstanced(new THREE.CylinderGeometry(0.08, 0.12, poleHeight, 8), poleMaterial, poleCount);
+const crossbarMesh = makeInstanced(new THREE.BoxGeometry(0.16, 0.13, 1.7), poleMaterial, poleCount);
+const insulatorMesh = makeInstanced(
+  new THREE.CylinderGeometry(0.035, 0.055, 0.18, 6),
+  new THREE.MeshStandardMaterial({ color: '#c4b99e', roughness: 0.72 }),
+  poleCount * wireOffsets.length,
+);
+insulatorMesh.castShadow = false;
+const wireMaterial = new THREE.LineBasicMaterial({
+  color: '#302c2c',
+  transparent: true,
+  opacity: 0.72,
+});
+const wireSpans = [];
+for (let i = 0; i < poleCount; i += 1) {
+  poles.push({ x: -poleLoopLength / 2 + i * poleSpacing });
+  for (let wire = 0; wire < wireOffsets.length; wire += 1) {
+    const geometry = new THREE.BufferGeometry();
+    const position = new THREE.BufferAttribute(new Float32Array(wirePointCount * 3), 3);
+    position.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position', position);
+    const line = new THREE.Line(geometry, wireMaterial);
+    line.frustumCulled = false;
+    scene.add(line);
+    wireSpans.push({ poleIndex: i, wireIndex: wire, position });
   }
-  const line = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({ color: '#302c2c', transparent: true, opacity: 0.72 }),
-  );
-  scene.add(line);
 }
 
 // Grass blades are tiny cones with varied height and color.
@@ -1595,18 +1613,48 @@ function updateInstancedScenery(time) {
   }
 
   poles.forEach((pole, i) => {
-    const x = THREE.MathUtils.euclideanModulo(pole.x - travelled, 230) - 115;
-    dummy.position.set(x, 4, -7.5);
+    const x = THREE.MathUtils.euclideanModulo(pole.x - travelled, poleLoopLength) - poleLoopLength / 2;
+    const groundY = terrainHeight(x, poleZ) - 0.07;
+    poleGroundHeights[i] = groundY;
+    dummy.position.set(x, groundY + poleHeight / 2, poleZ);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     poleMesh.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(x, 7.1, -7.5);
+    dummy.position.set(x, groundY + poleHeight - 0.06, poleZ);
     dummy.updateMatrix();
     crossbarMesh.setMatrixAt(i, dummy.matrix);
+    for (let wire = 0; wire < wireOffsets.length; wire += 1) {
+      dummy.position.set(x, groundY + poleHeight + 0.09, poleZ + wireOffsets[wire]);
+      dummy.updateMatrix();
+      insulatorMesh.setMatrixAt(i * wireOffsets.length + wire, dummy.matrix);
+    }
   });
   poleMesh.instanceMatrix.needsUpdate = true;
   crossbarMesh.instanceMatrix.needsUpdate = true;
+  insulatorMesh.instanceMatrix.needsUpdate = true;
+
+  wireSpans.forEach(({ poleIndex, wireIndex, position }) => {
+    const startX = THREE.MathUtils.euclideanModulo(
+      poles[poleIndex].x - travelled,
+      poleLoopLength,
+    ) - poleLoopLength / 2;
+    const endX = startX + poleSpacing;
+    const startY = poleGroundHeights[poleIndex] + poleHeight + 0.18;
+    const endY = terrainHeight(endX, poleZ) - 0.07 + poleHeight + 0.18;
+    const wireZ = poleZ + wireOffsets[wireIndex];
+    for (let point = 0; point < wirePointCount; point += 1) {
+      const progress = point / (wirePointCount - 1);
+      const sag = 0.28 * 4 * progress * (1 - progress);
+      position.setXYZ(
+        point,
+        THREE.MathUtils.lerp(startX, endX, progress),
+        THREE.MathUtils.lerp(startY, endY, progress) - sag,
+        wireZ,
+      );
+    }
+    position.needsUpdate = true;
+  });
 
   const sleeperSpacing = 1.55;
   for (let i = 0; i < sleeperCount; i += 1) {
