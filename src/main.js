@@ -1717,7 +1717,8 @@ function updateCamera(dt) {
   const direction = position.clone().sub(target);
   const spherical = new THREE.Spherical().setFromVector3(direction);
   spherical.theta += cameraYaw;
-  spherical.phi = THREE.MathUtils.clamp(spherical.phi - cameraPitch, 0.2, Math.PI - 0.2);
+  const maxOrbitPhi = cameraMode < 2 ? Math.PI / 2 - 0.05 : Math.PI - 0.2;
+  spherical.phi = THREE.MathUtils.clamp(spherical.phi - cameraPitch, 0.2, maxOrbitPhi);
   const desired = new THREE.Vector3().setFromSpherical(spherical).add(target);
   if (cameraMode === 2) {
     camera.position.copy(position);
@@ -1733,6 +1734,8 @@ function updateCamera(dt) {
     camera.lookAt(position.clone().add(new THREE.Vector3().setFromSpherical(interiorView)));
   } else {
     camera.position.lerp(desired, 1 - Math.exp(-dt * 3.5));
+    const groundLevel = terrainHeight(camera.position.x, camera.position.z) - 0.07;
+    camera.position.y = Math.max(camera.position.y, groundLevel + 1.5);
     camera.lookAt(target);
   }
 }
