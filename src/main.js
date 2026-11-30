@@ -249,12 +249,12 @@ const materials = {
   rail: new THREE.MeshStandardMaterial({ color: '#393738', roughness: 0.28, metalness: 0.8 }),
 };
 
-const hemi = new THREE.HemisphereLight('#e4d7f0', '#24272d', 1.55);
+const hemi = new THREE.HemisphereLight('#f4e3cd', '#302922', 1.05);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffc48f', 2.6);
+const sun = new THREE.DirectionalLight('#ffd09a', 2.45);
 sun.position.set(-14, 22, 10);
 scene.add(sun);
-const fill = new THREE.DirectionalLight('#9aaedb', 1.1);
+const fill = new THREE.DirectionalLight('#a5b5cf', 0.7);
 fill.position.set(6, 8, -15);
 scene.add(fill);
 
@@ -286,11 +286,6 @@ function makeMeadowTexture() {
   return texture;
 }
 
-const groundMaterial = new THREE.MeshStandardMaterial({
-  color: '#526b4c',
-  map: makeMeadowTexture(),
-  roughness: 1,
-});
 function terrainHeight(x, z) {
   const blend = THREE.MathUtils.smoothstep(Math.abs(z), 4, 30);
   const rolling =
@@ -302,12 +297,29 @@ function terrainHeight(x, z) {
 
 const groundGeometry = new THREE.PlaneGeometry(1200, 300, 240, 80);
 const groundPositions = groundGeometry.attributes.position;
+const groundColors = new Float32Array(groundPositions.count * 3);
 for (let vertex = 0; vertex < groundPositions.count; vertex += 1) {
   const x = groundPositions.getX(vertex);
   const z = -groundPositions.getY(vertex) - 30;
   groundPositions.setZ(vertex, terrainHeight(x, z));
+  const broadVariation = Math.sin(x * 0.017 + z * 0.025) * 0.035
+    + Math.sin(x * 0.043 - z * 0.038) * 0.022
+    + Math.sin((x + z) * 0.13) * 0.012;
+  const trackShade = THREE.MathUtils.smoothstep(Math.abs(z), 2.2, 8.5) * 0.1;
+  const fieldWarmth = THREE.MathUtils.smoothstep(z, 8, 24) * 0.045;
+  const shade = THREE.MathUtils.clamp(0.94 + broadVariation - trackShade + fieldWarmth, 0.76, 1.04);
+  groundColors[vertex * 3] = shade;
+  groundColors[vertex * 3 + 1] = shade;
+  groundColors[vertex * 3 + 2] = shade;
 }
+groundGeometry.setAttribute('color', new THREE.BufferAttribute(groundColors, 3));
 groundGeometry.computeVertexNormals();
+const groundMaterial = new THREE.MeshStandardMaterial({
+  color: '#526b4c',
+  map: makeMeadowTexture(),
+  roughness: 1,
+  vertexColors: true,
+});
 const ground = new THREE.Mesh(groundGeometry, groundMaterial);
 ground.rotation.x = -Math.PI / 2;
 ground.position.set(0, -0.07, -30);
@@ -694,6 +706,7 @@ sun.shadow.camera.bottom = -8;
 sun.shadow.camera.near = 0.1;
 sun.shadow.camera.far = 80;
 sun.shadow.bias = -0.00015;
+sun.shadow.radius = 3;
 
 // Telegraph poles and their fine wires add scale and a stronger sense of travel.
 const poleCount = 24;
@@ -996,11 +1009,11 @@ function updateJourney(progress) {
   sunGlow.material.opacity = 0.88 * (1 - THREE.MathUtils.smoothstep(progress, 0.73, 0.94));
 
   const daylight = interpolateStops(daylightStops, progress);
-  hemi.intensity = 0.28 + daylight * 1.3;
-  sun.intensity = 0.05 + daylight * 2.65;
+  hemi.intensity = 0.18 + daylight * 0.92;
+  sun.intensity = 0.08 + daylight * 2.45;
   sun.position.set(-24 + progress * 48, 4 + Math.sin(progress * Math.PI) * 25, 10);
-  fill.intensity = 0.3 + (1 - daylight) * 0.8;
-  renderer.toneMappingExposure = 0.82 + daylight * 0.3;
+  fill.intensity = 0.18 + (1 - daylight) * 0.58;
+  renderer.toneMappingExposure = 0.94 + daylight * 0.12;
 
   const landscapeColors = interpolateStops(landscapeStops, progress);
   groundMaterial.color.copy(landscapeColors[0]);
