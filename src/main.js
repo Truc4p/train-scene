@@ -174,7 +174,7 @@ const sunGlowMaterial = new THREE.SpriteMaterial({
   toneMapped: false,
 });
 const sunGlow = new THREE.Sprite(sunGlowMaterial);
-sunGlow.scale.set(34, 34, 1);
+sunGlow.scale.set(46, 46, 1);
 scene.add(sunGlow);
 
 const sky = new THREE.Mesh(
@@ -251,7 +251,7 @@ const materials = {
 
 const hemi = new THREE.HemisphereLight('#f4e3cd', '#302922', 1.05);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffd09a', 2.45);
+const sun = new THREE.DirectionalLight('#ffe0ad', 3.2);
 sun.position.set(-14, 22, 10);
 scene.add(sun);
 const fill = new THREE.DirectionalLight('#a5b5cf', 0.7);
@@ -1006,11 +1006,11 @@ function updateJourney(progress) {
     31 + Math.sin(progress * Math.PI) * 13,
     -190,
   );
-  sunGlow.material.opacity = 0.88 * (1 - THREE.MathUtils.smoothstep(progress, 0.73, 0.94));
+  sunGlow.material.opacity = (1 - THREE.MathUtils.smoothstep(progress, 0.73, 0.94));
 
   const daylight = interpolateStops(daylightStops, progress);
-  hemi.intensity = 0.18 + daylight * 0.92;
-  sun.intensity = 0.08 + daylight * 2.45;
+  hemi.intensity = 0.2 + daylight * 1.02;
+  sun.intensity = 0.08 + daylight * 3.2;
   sun.position.set(-24 + progress * 48, 4 + Math.sin(progress * Math.PI) * 25, 10);
   fill.intensity = 0.18 + (1 - daylight) * 0.58;
   renderer.toneMappingExposure = 0.94 + daylight * 0.12;
