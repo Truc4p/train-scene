@@ -217,6 +217,46 @@ const clock = new THREE.Clock();
 const train = new THREE.Group();
 scene.add(train);
 
+function makeCarpetTexture() {
+  const size = 256;
+  const canvasTexture = document.createElement('canvas');
+  canvasTexture.width = size;
+  canvasTexture.height = size;
+  const context = canvasTexture.getContext('2d');
+  context.fillStyle = '#28151b';
+  context.fillRect(0, 0, size, size);
+  context.strokeStyle = '#a7773e';
+  context.lineWidth = 2;
+  context.strokeRect(10, 10, size - 20, size - 20);
+  context.strokeStyle = 'rgba(207, 165, 99, 0.55)';
+  context.lineWidth = 1;
+  context.strokeRect(16, 16, size - 32, size - 32);
+  for (const x of [64, 192]) {
+    for (const y of [64, 192]) {
+      context.save();
+      context.translate(x, y);
+      context.fillStyle = '#b58a4b';
+      for (let petal = 0; petal < 8; petal += 1) {
+        context.rotate(Math.PI / 4);
+        context.beginPath();
+        context.ellipse(0, -16, 5, 12, 0, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.beginPath();
+      context.arc(0, 0, 5, 0, Math.PI * 2);
+      context.fillStyle = '#e2c17f';
+      context.fill();
+      context.restore();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvasTexture);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(5, 2);
+  return texture;
+}
+
 const materials = {
   engine: new THREE.MeshStandardMaterial({
     color: '#245243',
@@ -253,18 +293,20 @@ const materials = {
     side: THREE.DoubleSide,
   }),
   upholstery: new THREE.MeshStandardMaterial({
-    color: '#8d2744',
+    color: '#a12543',
     roughness: 0.78,
     side: THREE.DoubleSide,
   }),
   seatButton: new THREE.MeshStandardMaterial({ color: '#5d192f', roughness: 0.78 }),
-  carpet: new THREE.MeshStandardMaterial({ color: '#40232b', roughness: 0.96 }),
+  curtain: new THREE.MeshStandardMaterial({ color: '#c59a58', roughness: 0.88, side: THREE.DoubleSide }),
+  carpet: new THREE.MeshStandardMaterial({ map: makeCarpetTexture(), roughness: 0.96 }),
   wood: new THREE.MeshStandardMaterial({ color: '#593b2d', roughness: 0.76 }),
-  ceiling: new THREE.MeshStandardMaterial({ color: '#c0ad8e', roughness: 0.88 }),
+  ceiling: new THREE.MeshStandardMaterial({ color: '#ddc9a7', roughness: 0.88, side: THREE.DoubleSide }),
   lampshade: new THREE.MeshStandardMaterial({ color: '#f0d9aa', roughness: 0.72 }),
   tabletop: new THREE.MeshStandardMaterial({ color: '#e1d3b7', roughness: 0.72 }),
   china: new THREE.MeshStandardMaterial({ color: '#f4ecdc', roughness: 0.32 }),
   tea: new THREE.MeshStandardMaterial({ color: '#593321', roughness: 0.42 }),
+  teaPot: new THREE.MeshStandardMaterial({ color: '#bd8b45', roughness: 0.36, metalness: 0.36 }),
   rail: new THREE.MeshStandardMaterial({ color: '#393738', roughness: 0.28, metalness: 0.8 }),
 };
 
@@ -408,29 +450,29 @@ function addSeatBadge(parent, position) {
   badgeCanvas.width = 128;
   badgeCanvas.height = 96;
   const context = badgeCanvas.getContext('2d');
-  context.fillStyle = '#efe4cc';
-  context.beginPath();
-  context.roundRect(8, 8, 112, 80, 18);
-  context.fill();
+  context.fillStyle = '#f2e8d4';
+  context.fillRect(0, 0, badgeCanvas.width, badgeCanvas.height);
   context.strokeStyle = '#c29452';
-  context.lineWidth = 3;
-  context.stroke();
+  context.lineWidth = 2;
+  context.setLineDash([2, 3]);
+  context.strokeRect(5, 5, badgeCanvas.width - 10, badgeCanvas.height - 10);
+  context.setLineDash([]);
   context.fillStyle = '#9b7440';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.font = '600 35px Georgia';
-  context.fillText('GL', 64, 42);
-  context.font = '600 10px Georgia';
-  context.fillText('GOLDEN LINE', 64, 69);
-  for (const x of [18, 30, 42, 54, 74, 86, 98, 110]) {
+  context.font = 'italic 600 42px Georgia';
+  context.fillText('GL', 64, 43);
+  context.font = '600 9px Georgia';
+  context.fillText('GOLDEN LINE', 64, 70);
+  for (const x of [9, 20, 31, 42, 53, 75, 86, 97, 108, 119]) {
     context.beginPath();
-    context.arc(x, 83, 2, 0, Math.PI * 2);
+    context.arc(x, 88, 2, 0, Math.PI * 2);
     context.fill();
   }
   const texture = new THREE.CanvasTexture(badgeCanvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const badge = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.21, 0.135),
+    new THREE.PlaneGeometry(0.4, 0.2),
     new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
@@ -442,6 +484,32 @@ function addSeatBadge(parent, position) {
   badge.position.set(...position);
   badge.rotation.y = Math.PI / 2;
   parent.add(badge);
+}
+
+function makeCoachRoofGeometry() {
+  const lengthSegments = 24;
+  const archSegments = 24;
+  const positions = [];
+  const indices = [];
+  for (let xIndex = 0; xIndex <= lengthSegments; xIndex += 1) {
+    const x = -3.45 + (xIndex / lengthSegments) * 6.9;
+    for (let archIndex = 0; archIndex <= archSegments; archIndex += 1) {
+      const angle = -Math.PI / 2 + (archIndex / archSegments) * Math.PI;
+      positions.push(x, 2.95 + 0.38 * Math.cos(angle), 1.18 * Math.sin(angle));
+    }
+  }
+  for (let xIndex = 0; xIndex < lengthSegments; xIndex += 1) {
+    for (let archIndex = 0; archIndex < archSegments; archIndex += 1) {
+      const vertex = xIndex * (archSegments + 1) + archIndex;
+      indices.push(vertex, vertex + archSegments + 1, vertex + 1);
+      indices.push(vertex + 1, vertex + archSegments + 1, vertex + archSegments + 2);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function buildLocomotive() {
@@ -555,13 +623,14 @@ function buildCarriage(parent, x) {
   carriage.position.x = x;
   parent.add(carriage);
   box(carriage, [6.9, 0.48, 2.35], materials.red, [0, 1.13, 0]);
-  box(carriage, [6.9, 0.34, 2.35], materials.ceiling, [0, 2.98, 0]);
-  box(carriage, [0.24, 1.95, 2.35], materials.red, [-3.33, 2.05, 0]);
-  box(carriage, [0.24, 1.95, 2.35], materials.red, [3.33, 2.05, 0]);
-  box(carriage, [7.05, 0.16, 2.42], materials.engineDark, [0, 3.25, 0]);
+  const roof = new THREE.Mesh(makeCoachRoofGeometry(), materials.ceiling);
+  roof.receiveShadow = true;
+  carriage.add(roof);
+  box(carriage, [0.24, 2.28, 2.35], materials.red, [-3.33, 2.16, 0]);
+  box(carriage, [0.24, 2.28, 2.35], materials.red, [3.33, 2.16, 0]);
   box(carriage, [7.05, 0.12, 2.42], materials.brass, [0, 0.88, 0]);
   for (const z of [-1.2, 1.2]) {
-    for (const y of [1.47, 3.08]) {
+    for (const y of [1.47, 2.95]) {
       box(carriage, [6.75, 0.055, 0.055], materials.brass, [0, y, z]);
     }
   }
@@ -595,7 +664,16 @@ function buildCarriage(parent, x) {
     }
   }
   for (const ribX of [-2.7, -1.35, 0, 1.35, 2.7]) {
-    box(carriage, [0.045, 0.055, 2.08], materials.brass, [ribX, 2.78, 0]);
+    const archPoints = [];
+    for (let index = 0; index <= 16; index += 1) {
+      const angle = -Math.PI / 2 + (index / 16) * Math.PI;
+      archPoints.push(new THREE.Vector3(ribX, 2.95 + 0.38 * Math.cos(angle), 1.18 * Math.sin(angle)));
+    }
+    const rib = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPoints), 24, 0.018, 6, false),
+      materials.wood,
+    );
+    carriage.add(rib);
   }
   const seatCushionGeometry = new RoundedBoxGeometry(0.52, 0.22, 0.64, 4, 0.07);
   const seatBackGeometry = new RoundedBoxGeometry(0.2, 0.62, 0.64, 4, 0.08);
@@ -640,14 +718,14 @@ function buildCarriage(parent, x) {
   }
   for (const z of [-1.2, 1.2]) {
     box(carriage, [6.8, 0.045, 0.055], materials.brass, [0, 1.06, z]);
-    const coachLamp = new THREE.PointLight('#ffbb70', 0.8, 4, 2);
+    const coachLamp = new THREE.PointLight('#ffbb70', 1.15, 5, 2);
     coachLamp.position.set(0, 2.55, z * 0.58);
     carriage.add(coachLamp);
     for (const wx of windowPositions) {
-      for (const offset of [-0.32, 0.32]) {
-        box(carriage, [0.16, 0.64, 0.045], materials.upholstery, [wx + offset, 2.48, z * 0.94]);
+      for (const offset of [-0.5, 0.5]) {
+        box(carriage, [0.2, 1, 0.045], materials.curtain, [wx + offset, 2.38, z * 0.94]);
       }
-      box(carriage, [0.82, 0.14, 0.05], materials.upholstery, [wx, 2.82, z * 0.94]);
+      box(carriage, [1.05, 0.14, 0.05], materials.upholstery, [wx, 2.86, z * 0.94]);
       for (const offset of [-0.43, 0.43]) {
         box(carriage, [0.045, 1.18, 0.035], materials.brass, [wx + offset, 2.27, z * 0.94]);
       }
@@ -657,11 +735,11 @@ function buildCarriage(parent, x) {
       box(carriage, [0.2, 0.045, 0.055], materials.brass, [wx, 2.35, z * 0.94]);
     }
   }
-  for (const lampX of [-1.6, 1.6]) {
+  for (const lampX of [-1.6, 0]) {
     cylinder(carriage, 0.018, 0.018, 0.1, materials.brass, [lampX, 2.72, 0]);
-    cylinder(carriage, 0.065, 0.12, 0.14, materials.lampshade, [lampX, 2.59, 0], [0, 0, 0], 16);
-    const coachLight = new THREE.PointLight('#ffbb70', 0.85, 3.5, 2);
-    coachLight.position.set(lampX, 2.43, 0);
+    cylinder(carriage, 0.05, 0.085, 0.11, materials.lampshade, [lampX, 2.62, 0], [0, 0, 0], 16);
+    const coachLight = new THREE.PointLight('#ffbb70', 1.5, 5, 2);
+    coachLight.position.set(lampX, 2.52, 0);
     carriage.add(coachLight);
   }
   const tableTop = new THREE.Mesh(
@@ -686,12 +764,29 @@ function buildCarriage(parent, x) {
   cylinder(carriage, 0.12, 0.12, 0.018, materials.china, [1.48, 2.06, -0.73], [0, 0, 0], 24);
   cylinder(carriage, 0.045, 0.035, 0.085, materials.china, [1.94, 2.11, -0.63], [0, 0, 0], 16);
   cylinder(carriage, 0.03, 0.03, 0.008, materials.tea, [1.94, 2.156, -0.63], [0, 0, 0], 16);
-  const teapot = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), materials.brass);
-  teapot.position.set(1.7, 2.13, -0.48);
-  teapot.scale.set(0.08, 0.07, 0.07);
+  const teapot = new THREE.Mesh(
+    new THREE.LatheGeometry([
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.055, 0.012),
+      new THREE.Vector2(0.11, 0.045),
+      new THREE.Vector2(0.12, 0.085),
+      new THREE.Vector2(0.095, 0.13),
+      new THREE.Vector2(0.045, 0.16),
+      new THREE.Vector2(0, 0.16),
+    ], 24),
+    materials.teaPot,
+  );
+  teapot.position.set(1.7, 2.06, -0.48);
   carriage.add(teapot);
-  cylinder(carriage, 0.03, 0.04, 0.018, materials.brass, [1.7, 2.205, -0.48], [0, 0, 0], 16);
-  cylinder(carriage, 0.012, 0.02, 0.12, materials.brass, [1.7, 2.15, -0.39], [Math.PI / 2, 0, 0], 12);
+  cylinder(carriage, 0.03, 0.04, 0.018, materials.teaPot, [1.7, 2.235, -0.48], [0, 0, 0], 16);
+  cylinder(carriage, 0.012, 0.02, 0.14, materials.teaPot, [1.7, 2.15, -0.35], [Math.PI / 2, 0, 0], 12);
+  const teapotHandle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.065, 0.012, 8, 20, Math.PI),
+    materials.teaPot,
+  );
+  teapotHandle.position.set(1.81, 2.14, -0.48);
+  teapotHandle.rotation.z = Math.PI / 2;
+  carriage.add(teapotHandle);
   for (const wx of [-1.65, 0, 1.65]) {
     box(carriage, [0.045, 0.7, 0.055], materials.brass, [wx, 1.55, 1.2]);
     box(carriage, [0.045, 0.7, 0.055], materials.brass, [wx, 1.55, -1.2]);
@@ -1379,8 +1474,8 @@ function updateCamera(dt) {
     position = new THREE.Vector3(-1.85, 3.1, 0);
     target.set(10, 3.1, 0);
   } else if (cameraMode === 3) {
-    position = new THREE.Vector3(-9.1, 2.38, 0);
-    target.set(-14.55, 1.98, 0.5);
+    position = new THREE.Vector3(-10.1, 2.35, 0.15);
+    target.set(-13.7, 1.7, -1.25);
   } else {
     const distance = Math.max(22, 12 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
     position = new THREE.Vector3(-4.3, 5.4, distance);
