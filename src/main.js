@@ -353,7 +353,8 @@ function terrainHeight(x, z) {
     Math.sin(x * 0.009 + z * 0.035) * 2.1
     + Math.sin(x * 0.023 - z * 0.071) * 0.9
     + Math.cos(z * 0.11 + x * 0.004) * 0.4;
-  return blend * rolling;
+  const shoreline = THREE.MathUtils.smoothstep(-z, 25, 48);
+  return blend * rolling - shoreline * 1.75;
 }
 
 const groundGeometry = new THREE.PlaneGeometry(1200, 300, 240, 80);
@@ -386,6 +387,68 @@ ground.rotation.x = -Math.PI / 2;
 ground.position.set(0, -0.07, -30);
 ground.receiveShadow = true;
 scene.add(ground);
+
+const beachGeometry = new THREE.PlaneGeometry(1200, 12, 240, 8);
+const beachPositions = beachGeometry.attributes.position;
+for (let vertex = 0; vertex < beachPositions.count; vertex += 1) {
+  const x = beachPositions.getX(vertex);
+  const shorelineCurve = Math.sin(x * 0.018) * 2.4 + Math.sin(x * 0.047) * 0.9;
+  const z = -30 - beachPositions.getY(vertex) + shorelineCurve;
+  beachPositions.setZ(vertex, terrainHeight(x, z) + 0.035);
+}
+beachGeometry.computeVertexNormals();
+beachGeometry.rotateX(-Math.PI / 2);
+const beachMaterial = new THREE.MeshStandardMaterial({ color: '#d8c291', roughness: 0.96 });
+const beach = new THREE.Mesh(beachGeometry, beachMaterial);
+beach.position.z = -30;
+beach.receiveShadow = true;
+scene.add(beach);
+
+function makeOceanTexture() {
+  const size = 512;
+  const oceanCanvas = document.createElement('canvas');
+  oceanCanvas.width = size;
+  oceanCanvas.height = size;
+  const context = oceanCanvas.getContext('2d');
+  const gradient = context.createLinearGradient(0, 0, 0, size);
+  gradient.addColorStop(0, '#d4e5d9');
+  gradient.addColorStop(0.12, '#65c2c8');
+  gradient.addColorStop(0.5, '#228caa');
+  gradient.addColorStop(1, '#176386');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+  for (let wave = 0; wave < 520; wave += 1) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const length = 14 + Math.random() * 70;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.quadraticCurveTo(x + length * 0.5, y - 1 - Math.random() * 2, x + length, y);
+    context.strokeStyle = `rgba(226, 248, 239, ${0.04 + Math.random() * 0.18})`;
+    context.lineWidth = 0.6 + Math.random() * 1.8;
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(oceanCanvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(18, 1);
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return texture;
+}
+
+const oceanGeometry = new THREE.PlaneGeometry(1200, 220);
+oceanGeometry.rotateX(-Math.PI / 2);
+const oceanMaterial = new THREE.MeshStandardMaterial({
+  color: '#b7ded1',
+  map: makeOceanTexture(),
+  roughness: 0.34,
+  metalness: 0.08,
+});
+const ocean = new THREE.Mesh(oceanGeometry, oceanMaterial);
+ocean.position.set(0, -0.12, -146);
+scene.add(ocean);
+
 const fogStops = [
   { progress: 0, colors: ['#9bbfc1'] },
   { progress: 0.42, colors: ['#9ebfc7'] },
@@ -833,7 +896,7 @@ scene.add(ballast);
 
 // Distant, layered hills are simple hand-shaped silhouettes.
 const hillMaterials = [];
-function makeHill(color, z, y, scale, seed, paletteIndex) {
+function makeHill(color, z, y, scale, seed, paletteIndex, x = 0) {
   const shape = new THREE.Shape();
   shape.moveTo(-260, -12);
   for (let x = -260; x <= 260; x += 4) {
@@ -853,15 +916,18 @@ function makeHill(color, z, y, scale, seed, paletteIndex) {
   });
   hillMaterials.push({ material, paletteIndex });
   const hill = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
-  hill.position.set(0, -1, z);
+  hill.position.set(x, -1, z);
   hill.scale.setScalar(scale);
   scene.add(hill);
 }
-makeHill('#688363', -110, 9, 1.15, 2.2, 1);
-makeHill('#536d59', -88, 6, 1.02, 5.1, 2);
-makeHill('#738066', -70, 5, 0.94, 8.3, 1);
-makeHill('#536d59', -54, 2, 0.9, 11.7, 2);
-makeHill('#3d554b', -39, 0, 0.78, 14.3, 3);
+makeHill('#688363', -110, 9, 1.15, 2.2, 1, -320);
+makeHill('#536d59', -88, 6, 1.02, 5.1, 2, 320);
+makeHill('#738066', -70, 5, 0.94, 8.3, 1, -320);
+makeHill('#536d59', -54, 2, 0.9, 11.7, 2, 320);
+makeHill('#3d554b', -39, 0, 0.78, 14.3, 3, -320);
+makeHill('#60846d', -252, 8, 0.72, 21.4, 1, -225);
+makeHill('#76916e', -264, 11, 0.62, 28.1, 2, 225);
+makeHill('#4f745f', -278, -6, 0.32, 34.8, 3);
 
 // Forest uses instancing so the large landscape stays inexpensive to render.
 function makeInstanced(geometry, material, count) {
@@ -873,7 +939,7 @@ function makeInstanced(geometry, material, count) {
   return mesh;
 }
 
-const treeCount = 1200;
+const treeCount = 220;
 const coniferCount = Math.floor(treeCount * 0.4);
 const trees = [];
 const trunkMesh = makeInstanced(
@@ -935,9 +1001,10 @@ const coniferMeshes = Array.from({ length: 4 }, (_, tier) => makeInstanced(
 ));
 for (let i = 0; i < treeCount; i += 1) {
   const conifer = i < coniferCount;
+  const treeX = (Math.random() < 0.5 ? -1 : 1) * (50 + Math.random() * 65);
   trees.push({
-    x: (Math.random() - 0.5) * 230,
-    z: -13 - Math.random() * 68,
+    x: treeX + 115,
+    z: -13 - Math.random() * 17,
     height: 3.2 + Math.random() * 3.8,
     width: 0.8 + Math.random() * 1.05,
     phase: Math.random() * Math.PI * 2,
@@ -956,6 +1023,61 @@ for (let i = 0; i < treeCount; i += 1) {
     })),
   });
 }
+
+const palmFrondShape = new THREE.Shape();
+const palmFrondPoints = [];
+for (let step = 0; step <= 20; step += 1) {
+  const t = step / 20;
+  const x = t * 3.8;
+  const y = 0.12 + Math.sin(t * Math.PI) * 0.55 - t * t * 1.45;
+  const leaflet = Math.sin(t * Math.PI) * 0.55;
+  palmFrondPoints.push([x - leaflet * 0.15, y + leaflet]);
+}
+palmFrondPoints.push([3.9, -1.35]);
+for (let step = 20; step >= 0; step -= 1) {
+  const t = step / 20;
+  const x = t * 3.8;
+  const y = 0.12 + Math.sin(t * Math.PI) * 0.55 - t * t * 1.45;
+  const leaflet = Math.sin(t * Math.PI) * 0.55;
+  palmFrondPoints.push([x - leaflet * 0.15, y - leaflet]);
+}
+palmFrondShape.moveTo(...palmFrondPoints[0]);
+palmFrondPoints.slice(1).forEach(([x, y]) => palmFrondShape.lineTo(x, y));
+palmFrondShape.closePath();
+const palmFrondGeometry = new THREE.ShapeGeometry(palmFrondShape);
+const palmFrondMaterial = new THREE.MeshStandardMaterial({
+  color: '#39724e',
+  side: THREE.DoubleSide,
+  roughness: 0.9,
+});
+const palmTrunkMaterial = new THREE.MeshStandardMaterial({ color: '#76573e', roughness: 1 });
+const palms = [];
+for (let index = 0; index < 12; index += 1) {
+  const palm = new THREE.Group();
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.12, 1.4, 0),
+    new THREE.Vector3(0.38, 3, 0),
+    new THREE.Vector3(0.54, 4.7, 0),
+    new THREE.Vector3(0.48, 5.9, 0),
+  ]);
+  palm.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.16, 6, false), palmTrunkMaterial));
+  for (let frond = 0; frond < 8; frond += 1) {
+    const leaf = new THREE.Mesh(palmFrondGeometry, palmFrondMaterial);
+    leaf.position.set(0.48, 5.65, 0);
+    leaf.rotation.y = (frond / 8) * Math.PI * 2;
+    palm.add(leaf);
+  }
+  const side = index < 6 ? -1 : 1;
+  const x = side * (44 + (index % 6) * 12) + (Math.random() - 0.5) * 8 + 115;
+  const z = -23 - Math.random() * 12;
+  const scale = 0.72 + Math.random() * 0.48;
+  palm.scale.setScalar(scale);
+  palm.position.set(x, terrainHeight(x, z) - 0.07, z);
+  scene.add(palm);
+  palms.push({ palm, x, z });
+}
+
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -34;
@@ -1277,8 +1399,20 @@ function updateJourney(progress) {
   const landscapeColors = interpolateStops(landscapeStops, progress);
   groundMaterial.color.copy(landscapeColors[0]);
   hillMaterials.forEach(({ material, paletteIndex }) => material.color.copy(landscapeColors[paletteIndex]));
+  oceanMaterial.color.copy(interpolateStops([
+    { progress: 0, colors: ['#b7ded1'] },
+    { progress: 0.45, colors: ['#d3e2d0'] },
+    { progress: 0.76, colors: ['#b38d8b'] },
+    { progress: 1, colors: ['#384352'] },
+  ], progress)[0]);
+  beachMaterial.color.copy(interpolateStops([
+    { progress: 0, colors: ['#d8c291'] },
+    { progress: 0.72, colors: ['#c5a77f'] },
+    { progress: 1, colors: ['#49464a'] },
+  ], progress)[0]);
   const goldenLight = THREE.MathUtils.smoothstep(progress, 0.5, 0.76)
     * (1 - THREE.MathUtils.smoothstep(progress, 0.84, 0.97));
+  palmFrondMaterial.color.copy(landscapeColors[4]).lerp(new THREE.Color('#a97838'), goldenLight * 0.35);
   const foliage = landscapeColors[4].clone().lerp(new THREE.Color('#a97838'), goldenLight * 0.48);
   leafMeshes[0].material.color.copy(foliage);
   leafMeshes[1].material.color.copy(foliage).lerp(new THREE.Color('#d2a64e'), 0.1);
@@ -1366,6 +1500,11 @@ function updateInstancedScenery(time) {
   branches.instanceMatrix.needsUpdate = true;
   leafMeshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
   coniferMeshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
+
+  for (const { palm, x: originalX, z } of palms) {
+    const x = THREE.MathUtils.euclideanModulo(originalX - travelled, 230) - 115;
+    palm.position.set(x, terrainHeight(x, z) - 0.07, z);
+  }
 
   poles.forEach((pole, i) => {
     const x = THREE.MathUtils.euclideanModulo(pole.x - travelled, 230) - 115;
