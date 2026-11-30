@@ -12,65 +12,98 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#1d2032');
-scene.fog = new THREE.FogExp2('#302c3e', 0.0075);
+scene.background = new THREE.Color('#a9d0df');
+scene.fog = new THREE.FogExp2('#a9d0df', 0.0045);
 
-function makeSkyTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 1024;
-  const context = canvas.getContext('2d');
-  const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
-  gradient.addColorStop(0, '#171b31');
-  gradient.addColorStop(0.35, '#39314d');
-  gradient.addColorStop(0.58, '#93637e');
-  gradient.addColorStop(0.68, '#c4878c');
-  gradient.addColorStop(0.77, '#54445c');
-  gradient.addColorStop(1, '#181d2b');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, canvas.width, canvas.height);
+const skyStops = [
+  { progress: 0, colors: ['#78b4d2', '#b6dce5', '#f8d5a5', '#94bbc3'] },
+  { progress: 0.2, colors: ['#4f9dc9', '#91c9e2', '#dce9df', '#8eb8b6'] },
+  { progress: 0.48, colors: ['#438fc2', '#8abde0', '#e4e6d9', '#7ea7ab'] },
+  { progress: 0.68, colors: ['#3a4969', '#896375', '#f2a66f', '#68515c'] },
+  { progress: 0.84, colors: ['#20243c', '#55415e', '#d28a91', '#393141'] },
+  { progress: 1, colors: ['#11182b', '#22263e', '#62475c', '#202532'] },
+];
+const skyCanvas = document.createElement('canvas');
+skyCanvas.width = 2048;
+skyCanvas.height = 1024;
+const skyContext = skyCanvas.getContext('2d');
+const skyClouds = Array.from({ length: 20 }, () => ({
+  x: Math.random() * skyCanvas.width,
+  y: skyCanvas.height * (0.53 + Math.random() * 0.11),
+  width: 90 + Math.random() * 330,
+  height: 3 + Math.random() * 9,
+  opacity: 0.025 + Math.random() * 0.05,
+}));
+const skyStars = Array.from({ length: 150 }, () => ({
+  x: Math.random() * skyCanvas.width,
+  y: Math.random() * skyCanvas.height * 0.43,
+  radius: Math.random() * 1.4 + 0.3,
+  opacity: 0.25 + Math.random() * 0.6,
+}));
 
-  const afterglow = context.createRadialGradient(
-    canvas.width * 0.28, canvas.height * 0.64, 10,
-    canvas.width * 0.28, canvas.height * 0.64, canvas.width * 0.22,
-  );
-  afterglow.addColorStop(0, 'rgba(255, 190, 166, 0.34)');
-  afterglow.addColorStop(1, 'rgba(255, 190, 166, 0)');
-  context.fillStyle = afterglow;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-
-  context.save();
-  context.filter = 'blur(18px)';
-  for (let cloud = 0; cloud < 20; cloud += 1) {
-    const x = Math.random() * canvas.width;
-    const y = canvas.height * (0.53 + Math.random() * 0.11);
-    const width = 90 + Math.random() * 330;
-    context.beginPath();
-    context.ellipse(x, y, width, 3 + Math.random() * 9, 0, 0, Math.PI * 2);
-    context.fillStyle = `rgba(222, 164, 174, ${0.025 + Math.random() * 0.05})`;
-    context.fill();
+function interpolateStops(stops, progress) {
+  const upperIndex = stops.findIndex((stop) => stop.progress >= progress);
+  if (upperIndex <= 0) {
+    return Array.isArray(stops[0].colors)
+      ? stops[0].colors.map((color) => new THREE.Color(color))
+      : stops[0].value;
   }
-  context.restore();
-
-  for (let star = 0; star < 150; star += 1) {
-    const x = Math.random() * canvas.width;
-    const y = Math.random() * canvas.height * 0.43;
-    const radius = Math.random() * 1.4 + 0.3;
-    context.beginPath();
-    context.arc(x, y, radius, 0, Math.PI * 2);
-    context.fillStyle = `rgba(255, 239, 222, ${0.25 + Math.random() * 0.6})`;
-    context.fill();
+  const lower = stops[upperIndex - 1];
+  const upper = stops[upperIndex];
+  const amount = (progress - lower.progress) / (upper.progress - lower.progress);
+  if (Array.isArray(lower.colors)) {
+    return lower.colors.map((color, index) => new THREE.Color(color).lerp(new THREE.Color(upper.colors[index]), amount));
   }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  return THREE.MathUtils.lerp(lower.value, upper.value, amount);
 }
+
+function paintSky(progress) {
+  const colors = interpolateStops(skyStops, progress);
+  const gradient = skyContext.createLinearGradient(0, 0, 0, skyCanvas.height);
+  [0, 0.35, 0.6, 0.78].forEach((stop, index) => {
+    gradient.addColorStop(stop, colors[index].getStyle(THREE.SRGBColorSpace));
+  });
+  gradient.addColorStop(1, colors[3].getStyle(THREE.SRGBColorSpace));
+  skyContext.fillStyle = gradient;
+  skyContext.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
+
+  const afterglow = skyContext.createRadialGradient(
+    skyCanvas.width * (0.2 + progress * 0.55), skyCanvas.height * 0.65, 10,
+    skyCanvas.width * (0.2 + progress * 0.55), skyCanvas.height * 0.65, skyCanvas.width * 0.22,
+  );
+  afterglow.addColorStop(0, `rgba(255, 200, 154, ${0.2 * (1 - progress)})`);
+  afterglow.addColorStop(1, 'rgba(255, 190, 166, 0)');
+  skyContext.fillStyle = afterglow;
+  skyContext.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
+
+  skyContext.save();
+  skyContext.filter = 'blur(18px)';
+  for (const cloud of skyClouds) {
+    skyContext.beginPath();
+    skyContext.ellipse(cloud.x, cloud.y, cloud.width, cloud.height, 0, 0, Math.PI * 2);
+    skyContext.fillStyle = `rgba(244, 215, 210, ${cloud.opacity})`;
+    skyContext.fill();
+  }
+  skyContext.restore();
+
+  const starsVisible = THREE.MathUtils.smoothstep(progress, 0.72, 0.96);
+  for (const star of skyStars) {
+    skyContext.beginPath();
+    skyContext.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+    skyContext.fillStyle = `rgba(255, 245, 224, ${star.opacity * starsVisible})`;
+    skyContext.fill();
+  }
+  skyTexture.needsUpdate = true;
+}
+
+const skyTexture = new THREE.CanvasTexture(skyCanvas);
+skyTexture.colorSpace = THREE.SRGBColorSpace;
+paintSky(0);
 
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(420, 48, 32),
   new THREE.MeshBasicMaterial({
-    map: makeSkyTexture(),
+    map: skyTexture,
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
@@ -78,6 +111,28 @@ const sky = new THREE.Mesh(
   }),
 );
 scene.add(sky);
+
+const starPositions = new Float32Array(650 * 3);
+for (let index = 0; index < 650; index += 1) {
+  const azimuth = Math.random() * Math.PI * 2;
+  const elevation = 0.06 + Math.random() * 1.24;
+  const radius = 390;
+  starPositions[index * 3] = radius * Math.cos(elevation) * Math.sin(azimuth);
+  starPositions[index * 3 + 1] = radius * Math.sin(elevation);
+  starPositions[index * 3 + 2] = radius * Math.cos(elevation) * Math.cos(azimuth);
+}
+const starGeometry = new THREE.BufferGeometry();
+starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+const starMaterial = new THREE.PointsMaterial({
+  color: '#fff0d4',
+  size: 2.4,
+  sizeAttenuation: false,
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+  toneMapped: false,
+});
+scene.add(new THREE.Points(starGeometry, starMaterial));
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 500);
 const clock = new THREE.Clock();
@@ -103,14 +158,22 @@ const fill = new THREE.DirectionalLight('#9aaedb', 1.1);
 fill.position.set(6, 8, -15);
 scene.add(fill);
 
+const groundMaterial = new THREE.MeshStandardMaterial({ color: '#526b4c', roughness: 1 });
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(1200, 300),
-  new THREE.MeshStandardMaterial({ color: '#252a27', roughness: 1 }),
+  groundMaterial,
 );
 ground.rotation.x = -Math.PI / 2;
 ground.position.set(0, -0.07, -30);
 ground.receiveShadow = true;
 scene.add(ground);
+const fogStops = [
+  { progress: 0, colors: ['#9bbfc1'] },
+  { progress: 0.42, colors: ['#9ebfc7'] },
+  { progress: 0.7, colors: ['#8c7378'] },
+  { progress: 0.86, colors: ['#514256'] },
+  { progress: 1, colors: ['#242837'] },
+];
 
 function box(parent, size, material, position, rotation = [0, 0, 0]) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -267,6 +330,7 @@ ballast.position.set(0, -0.02, 0);
 scene.add(ballast);
 
 // Distant, layered hills are simple hand-shaped silhouettes.
+const hillMaterials = [];
 function makeHill(color, z, y, scale, seed) {
   const shape = new THREE.Shape();
   shape.moveTo(-260, -8);
@@ -277,18 +341,20 @@ function makeHill(color, z, y, scale, seed) {
   }
   shape.lineTo(260, -8);
   shape.closePath();
-  const hill = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color,
     roughness: 1,
     side: THREE.DoubleSide,
-  }));
+  });
+  hillMaterials.push(material);
+  const hill = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
   hill.position.set(0, -1, z);
   hill.scale.setScalar(scale);
   scene.add(hill);
 }
-makeHill('#51445a', -75, 4, 1.1, 2.2);
-makeHill('#39364b', -54, 2, 0.9, 5.1);
-makeHill('#292e3b', -39, 0, 0.78, 8.3);
+makeHill('#688363', -75, 4, 1.1, 2.2);
+makeHill('#536d59', -54, 2, 0.9, 5.1);
+makeHill('#3d554b', -39, 0, 0.78, 8.3);
 
 // Forest uses instancing so the large landscape stays inexpensive to render.
 function makeInstanced(geometry, material, count) {
@@ -310,12 +376,12 @@ const trunkMesh = makeInstanced(
 );
 const crownMesh = makeInstanced(
   new THREE.IcosahedronGeometry(1, 1),
-  new THREE.MeshStandardMaterial({ color: '#293b3b', roughness: 1, flatShading: true }),
+  new THREE.MeshStandardMaterial({ color: '#526d4d', roughness: 1, flatShading: true }),
   treeCount - coniferCount,
 );
 const crownMesh2 = makeInstanced(
   new THREE.ConeGeometry(1, 2.6, 7),
-  new THREE.MeshStandardMaterial({ color: '#243438', roughness: 1, flatShading: true }),
+  new THREE.MeshStandardMaterial({ color: '#3e5a48', roughness: 1, flatShading: true }),
   coniferCount,
 );
 for (let i = 0; i < treeCount; i += 1) {
@@ -362,12 +428,18 @@ for (let wire = 0; wire < 3; wire += 1) {
 // Grass blades are tiny cones with varied height and color.
 const grassCount = 1300;
 const grassGeometry = new THREE.ConeGeometry(0.06, 0.42, 3);
-const grassColors = ['#514b38', '#68563b', '#414537', '#5a4536', '#786447'];
+const grassColors = ['#8c9a58', '#a8a15b', '#687b4d', '#a27c4b', '#b49a5d'];
 const grassMeshes = grassColors.map((color) => makeInstanced(
   grassGeometry,
   new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }),
   grassCount,
 ));
+const landscapeStops = [
+  { progress: 0, colors: ['#607b4e', '#71866a', '#5c755f', '#4b6556', '#58794d', '#405f48', '#98a45e', '#b0aa66', '#81945a', '#a88d55', '#b49a5d'] },
+  { progress: 0.36, colors: ['#72804f', '#788464', '#68745a', '#53604a', '#5c724b', '#455e47', '#99985a', '#afa061', '#829057', '#a38a50', '#a99659'] },
+  { progress: 0.7, colors: ['#69634b', '#74695c', '#625a52', '#4e4b46', '#52624b', '#3d5244', '#86734b', '#99804c', '#776a43', '#8e7042', '#9d8250'] },
+  { progress: 1, colors: ['#303843', '#373b4a', '#30343e', '#292e38', '#293b3b', '#243438', '#454638', '#534837', '#383f36', '#4b3b33', '#55453a'] },
+];
 const grass = [];
 for (let i = 0; i < grassCount; i += 1) {
   grass.push({
@@ -425,6 +497,39 @@ let previousPointer = { x: 0, y: 0 };
 let paused = false;
 let speed = 18;
 let travelled = 0;
+const journeyLength = 4800;
+const journeyDuration = 240;
+let journeyElapsed = 0;
+const routeStops = [
+  { name: 'Brookfield', progress: 0.36, distanceKm: 14 },
+  { name: 'Alderwick', progress: 0.7, distanceKm: 13 },
+  { name: 'Kingsmere', progress: 1, distanceKm: 11 },
+];
+const dayPhases = [
+  { progress: 0, name: 'EARLY MORNING', weather: 'Morning mist · clear skies' },
+  { progress: 0.16, name: 'MORNING', weather: 'Clear skies · light breeze' },
+  { progress: 0.4, name: 'MIDDAY', weather: 'Bright skies · soft cloud' },
+  { progress: 0.62, name: 'AFTERNOON', weather: 'High cloud · gentle breeze' },
+  { progress: 0.75, name: 'GOLDEN HOUR', weather: 'Warm evening · clear skies' },
+  { progress: 0.88, name: 'BLUE HOUR', weather: 'Last light · stars appearing' },
+  { progress: 0.96, name: 'NIGHT', weather: 'Clear night · stars out' },
+];
+const daylightStops = [
+  { progress: 0, value: 0.82 },
+  { progress: 0.12, value: 1 },
+  { progress: 0.5, value: 1 },
+  { progress: 0.68, value: 0.88 },
+  { progress: 0.82, value: 0.54 },
+  { progress: 0.92, value: 0.2 },
+  { progress: 1, value: 0.1 },
+];
+const fogDensityStops = [
+  { progress: 0, value: 0.0045 },
+  { progress: 0.5, value: 0.004 },
+  { progress: 0.78, value: 0.0055 },
+  { progress: 1, value: 0.007 },
+];
+let lastJourneyUpdate = -1;
 
 const cameraButton = document.querySelector('#camera-button');
 const pauseButton = document.querySelector('#pause-button');
@@ -432,6 +537,88 @@ const speedInput = document.querySelector('#speed');
 const speedValue = document.querySelector('#speed-value');
 const soundButton = document.querySelector('#sound-button');
 const loading = document.querySelector('#loading');
+const app = document.querySelector('#app');
+const clockReadout = document.querySelector('#clock');
+const dayPhaseReadout = document.querySelector('#day-phase');
+const weatherReadout = document.querySelector('#weather');
+const stationLabel = document.querySelector('#station-label');
+const stationName = document.querySelector('#station-name');
+const stationProgress = document.querySelector('.station-progress');
+const distanceReadout = document.querySelector('#distance');
+const themeColor = document.querySelector('meta[name="theme-color"]');
+
+function updateJourney(progress) {
+  if (
+    lastJourneyUpdate >= 0
+    && Math.abs(progress - lastJourneyUpdate) < 0.002
+    && !(progress >= 1 && lastJourneyUpdate < 1)
+  ) return;
+  lastJourneyUpdate = progress;
+
+  const startMinutes = 7 * 60 + 10;
+  const endMinutes = 21 * 60 + 15;
+  const minutes = Math.round(THREE.MathUtils.lerp(startMinutes, endMinutes, progress));
+  clockReadout.textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+  const phase = dayPhases.reduce((current, candidate) => (
+    progress >= candidate.progress ? candidate : current
+  ), dayPhases[0]);
+  dayPhaseReadout.textContent = phase.name;
+  weatherReadout.textContent = phase.weather;
+
+  const stopIndex = routeStops.findIndex((stop) => progress < stop.progress);
+  const arrived = stopIndex === -1;
+  const stop = arrived ? routeStops.at(-1) : routeStops[stopIndex];
+  const segmentStart = stopIndex <= 0 ? 0 : routeStops[stopIndex - 1].progress;
+  const segmentProgress = arrived ? 1 : THREE.MathUtils.clamp(
+    (progress - segmentStart) / (stop.progress - segmentStart),
+    0,
+    1,
+  );
+  const remainingKm = arrived ? 0 : stop.distanceKm * (1 - segmentProgress);
+  stationLabel.textContent = arrived ? 'TERMINUS' : 'NEXT STATION';
+  stationName.textContent = stop.name;
+  distanceReadout.textContent = arrived
+    ? 'Journey complete'
+    : remainingKm < 1
+      ? `${Math.ceil(remainingKm * 1000)} m`
+      : `${remainingKm.toFixed(1)} km`;
+  stationProgress.style.setProperty('--route-progress', `${segmentProgress * 100}%`);
+  pauseButton.disabled = arrived;
+  speedInput.disabled = arrived;
+  pauseButton.textContent = arrived ? 'Arrived' : paused ? 'Resume' : 'Pause';
+
+  const nightAmount = interpolateStops([
+    { progress: 0, value: 0 },
+    { progress: 0.68, value: 0 },
+    { progress: 0.82, value: 0.3 },
+    { progress: 0.92, value: 0.76 },
+    { progress: 1, value: 1 },
+  ], progress);
+  starMaterial.opacity = nightAmount;
+  app.style.setProperty('--top-shade', (0.1 + nightAmount * 0.28).toFixed(3));
+  app.style.setProperty('--bottom-shade', (0.18 + nightAmount * 0.48).toFixed(3));
+  app.style.setProperty('--side-shade', (0.04 + nightAmount * 0.16).toFixed(3));
+  themeColor.content = progress < 0.7 ? '#8fc2d7' : progress < 0.9 ? '#665166' : '#202532';
+
+  scene.fog.color.copy(interpolateStops(fogStops, progress)[0]);
+  scene.fog.density = interpolateStops(fogDensityStops, progress);
+  paintSky(progress);
+
+  const daylight = interpolateStops(daylightStops, progress);
+  hemi.intensity = 0.28 + daylight * 1.3;
+  sun.intensity = 0.05 + daylight * 2.65;
+  sun.position.set(-24 + progress * 48, 4 + Math.sin(progress * Math.PI) * 25, 10);
+  fill.intensity = 0.3 + (1 - daylight) * 0.8;
+  renderer.toneMappingExposure = 0.82 + daylight * 0.3;
+
+  const landscapeColors = interpolateStops(landscapeStops, progress);
+  groundMaterial.color.copy(landscapeColors[0]);
+  hillMaterials.forEach((material, index) => material.color.copy(landscapeColors[index + 1]));
+  crownMesh.material.color.copy(landscapeColors[4]);
+  crownMesh2.material.color.copy(landscapeColors[5]);
+  grassMeshes.forEach((mesh, index) => mesh.material.color.copy(landscapeColors[index + 6]));
+}
 
 function setCameraMode() {
   cameraButton.innerHTML = `C&nbsp; Camera: ${cameraModes[cameraMode]}`;
@@ -626,12 +813,14 @@ function toggleSound() {
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDelta = clock.getDelta();
+  const dt = Math.min(rawDelta, 0.05);
   const elapsed = clock.elapsedTime;
-  if (!paused) {
-    travelled += speed * dt;
+  if (!paused && travelled < journeyLength) {
+    journeyElapsed += rawDelta * (speed / 18);
+    travelled = Math.min(journeyLength, (journeyElapsed / journeyDuration) * journeyLength);
     wheels.forEach((wheel) => {
-      wheel.rotation.z -= speed * dt * 1.35;
+      wheel.rotation.z -= speed * rawDelta * 1.35;
     });
     rods.forEach((rod, index) => {
       rod.position.y = 0.86 + Math.sin(travelled * 0.6) * 0.18;
@@ -639,9 +828,10 @@ function animate() {
     });
     trainBody.position.y = Math.sin(elapsed * 7) * 0.018;
     if (audioContext && gain) oscillator.frequency.setTargetAtTime(55 + speed * 1.7, audioContext.currentTime, 0.2);
-    updateSmoke(dt);
+    updateSmoke(rawDelta);
     updateInstancedScenery(elapsed);
   }
+  updateJourney(Math.min(travelled / journeyLength, 1));
   updateCamera(dt);
   renderer.render(scene, camera);
 }
@@ -651,6 +841,7 @@ cameraButton.addEventListener('click', () => {
   setCameraMode();
 });
 pauseButton.addEventListener('click', () => {
+  if (travelled >= journeyLength) return;
   paused = !paused;
   pauseButton.textContent = paused ? 'Resume' : 'Pause';
 });
@@ -683,6 +874,7 @@ window.addEventListener('keydown', (event) => {
     cameraMode = (cameraMode + 1) % cameraModes.length;
     setCameraMode();
   } else if (event.code === 'Space') {
+    if (travelled >= journeyLength) return;
     paused = !paused;
     pauseButton.textContent = paused ? 'Resume' : 'Pause';
   } else if (key === 'm') {
@@ -699,6 +891,7 @@ window.addEventListener('resize', () => {
 
 updateInstancedScenery(0);
 setCameraMode();
+updateJourney(0);
 loading.classList.add('hidden');
 updateCamera(1);
 animate();

@@ -1,7 +1,9 @@
 # The Golden Line
 
-A small, procedural Three.js train ride. The locomotive, carriage, track, trees,
-grass, hills and smoke are generated in JavaScript; no 3D assets are required.
+A small, procedural Three.js train ride from a bright morning departure to a
+starry night arrival. The sky, lighting, countryside colors, clock and station
+readouts change along the route. The locomotive, carriage, track, trees, grass,
+hills and smoke are generated in JavaScript; no 3D assets are required.
 
 ## Run locally
 

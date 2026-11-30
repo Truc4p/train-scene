@@ -16,7 +16,7 @@ html, body, #app {
   overflow: hidden;
 }
 
-body { background: #191b2a; }
+body { background: #8fc2d7; }
 
 #scene {
   position: absolute;
@@ -34,9 +34,9 @@ body { background: #191b2a; }
   content: '';
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(16, 17, 29, 0.48), transparent 24%),
-    linear-gradient(0deg, rgba(11, 14, 20, 0.72), transparent 42%),
-    linear-gradient(90deg, rgba(17, 17, 29, 0.2), transparent 45%, rgba(17, 17, 29, 0.08));
+    linear-gradient(180deg, rgba(16, 17, 29, var(--top-shade, 0.1)), transparent 24%),
+    linear-gradient(0deg, rgba(11, 14, 20, var(--bottom-shade, 0.18)), transparent 42%),
+    linear-gradient(90deg, rgba(17, 17, 29, var(--side-shade, 0.04)), transparent 45%, rgba(17, 17, 29, 0.04));
 }
 
 .masthead, .readout, .station, .controls, .loading {
@@ -109,14 +109,14 @@ h1 {
 }
 .station-progress::before {
   position: absolute;
-  inset: 0 12% 0 0;
+  inset: 0 calc(100% - var(--route-progress, 12%)) 0 0;
   content: '';
   background: #e8c886;
 }
 .station-progress i {
   position: absolute;
   top: 50%;
-  left: 88%;
+  left: var(--route-progress, 12%);
   width: 9px;
   height: 9px;
   border: 1px solid #f7f0e5;
