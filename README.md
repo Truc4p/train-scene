@@ -1,0 +1,24 @@
+# The Golden Line
+
+A small, procedural Three.js train ride. The locomotive, carriage, track, trees,
+grass, hills and smoke are generated in JavaScript; no 3D assets are required.
+
+## Run locally
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. Create a production build with `npm run build`.
+
+## Controls
+
+- Drag on the scene to look around.
+- Press **C** or use the camera button to switch between side, front and cab views.
+- Press **Space** or use the pause button to pause or resume.
+- Adjust the speed with the slider.
+- Press **M** or use the sound button to toggle the synthesized train sound.
+
+The scene is assembled in `src/main.js`; the overlay and responsive layout are in
+`index.html` and `src/style.css`.

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#c98658" />
+    <title>The Golden Line — Three.js Train Ride</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" aria-label="A steam train travelling through golden-hour countryside"></canvas>
+      <header class="masthead">
+        <div class="eyebrow">A little journey through the countryside</div>
+        <h1>The Golden Line</h1>
+      </header>
+      <div class="readout">
+        <span class="readout-label">GOLDEN HOUR</span>
+        <span id="clock">18:42</span>
+        <span class="weather">Clear skies · light breeze</span>
+      </div>
+      <div class="station">
+        <span class="readout-label">NEXT STATION</span>
+        <strong>Thorncombe</strong>
+        <span id="distance">3.3 km</span>
+      </div>
+      <div class="controls">
+        <div class="control-row">
+          <button id="camera-button" type="button" aria-label="Change camera (C)">C&nbsp; Camera: Side</button>
+          <button id="pause-button" type="button" aria-label="Pause or resume the ride (Space)">Pause</button>
+          <button id="sound-button" type="button" aria-label="Toggle train sound">Sound off</button>
+        </div>
+        <label class="speed-control" for="speed">
+          <span>Speed</span>
+          <input id="speed" type="range" min="8" max="42" value="18" />
+          <strong><span id="speed-value">65</span> <small>km/h</small></strong>
+        </label>
+        <div class="hint">Drag to look around · C changes view · Space pauses</div>
+      </div>
+      <div id="loading" class="loading">Preparing your train ride…</div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
